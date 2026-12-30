@@ -377,6 +377,38 @@ test("the shareholders only pay so fast, but never let anything jam", () => {
   assert.ok(paid > need * PAYOUT.most * 8 && paid <= need * (PAYOUT.saved + PAYOUT.most * 10) + 0.01, `${paid} of ${need} in 10 s`);
 });
 
+test("there's always water at the end you're drinking from, however hard you shoot it", () => {
+  const game = driving(3);
+  reach(game, "finale");
+  const { river } = game;
+  Object.assign(game.player, { x: 5, y: 5 });
+  run(game, 60);
+  for (let i = 0; i < 60 * 8; i++) {
+    game.hp = 100;
+    for (const node of river.nodes.slice(-8)) game.damage(node, 1e5);
+    game.step();
+    if (i > 60) assert.ok(river.end.wide > 1 && river.end.state !== "dry", `${river.end.wide}`);
+  }
+  assert.ok(river.nodes.some((node) => node.state === "dry"), "further up it does run dry");
+});
+
+test("backing out once too often doesn't pause, and giving up a run takes two presses", () => {
+  const game = driving(3);
+  game.press("factory");
+  for (let i = 0; i < 3; i++) game.press("back");
+  assert.equal(game.mode, "drive");
+  run(game, 40);
+  game.press("back");
+  assert.equal(game.mode, "paused");
+  const { stats } = game;
+  game.press("down"), game.press("place");
+  assert.equal(game.stats, stats, "still the same run");
+  game.press("up"), game.press("down"), game.press("place");
+  assert.equal(game.stats, stats, "moving away takes the first press back");
+  game.press("place");
+  assert.notEqual(game.stats, stats);
+});
+
 test("tapping again after placing a machine leaves it as it is", () => {
   const game = driving(2);
   reach(game, "cards");

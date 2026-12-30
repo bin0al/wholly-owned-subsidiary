@@ -69,7 +69,7 @@ export class Hud {
     if (act === "card") game.choose(Number(value));
     else if (act === "hold") game.builder?.hold(value);
     else if (act === "press") game.press(value), game.release(value);
-    else if (act === "menu") (game.menu = Number(value)), game.press("place");
+    else if (act === "menu") (game.sure &&= game.menu === Number(value)), (game.menu = Number(value)), game.press("place");
   }
 
   // The highlighted card shows its machine working. The others hold still.
@@ -199,7 +199,7 @@ export class Hud {
       return `<button class="part ${hand === builder.hand ? "on" : ""}" data-do="hold" data-value="${hand}">${partIcon(hand)}<span>${name}</span><b>${count === Infinity ? "" : count}</b></button>`;
     });
     const under = builder.cell;
-    const about = under && under.part !== "belt" && builder.hand === "belt" ? under.part : builder.hand.split(":")[0];
+    const about = under && (under.part === "sub" || (under.part !== "belt" && builder.hand === "belt")) ? under.part : builder.hand.split(":")[0];
     const sides = top ? builder.report.fired : builder.report.sides;
     const post = top ? 0 : builder.report.posted.flatMap((list) => list || []).reduce((sum, { rate }) => sum + rate, 0);
     const out = [["Left", 3], ["Right", 1], ["Back", 2]].map(([name, side]) => {
@@ -220,10 +220,10 @@ export class Hud {
     const inside = top ? "" : `<p class="copies">In ${trail}. Every copy changes with it.</p>`;
     return `<div class="desk">
       <header><p>${FLOORS[builder.path.length - 1]}</p><h2>${def.name}</h2>${inside}</header>
-      <section class="${rows.length > 8 ? "many" : ""}"><h4>Parts</h4>${rows.join("")}</section>
+      <section class="${rows.length > 5 ? "many" : ""}" style="--deep:${Math.ceil(rows.length / 2) + 1}"><h4>Parts</h4>${rows.join("")}</section>
       <section class="about"><h4>${PARTS[about].name}</h4><p>${about === "sub" && !builder.fits(builder.hand) ? "A company may not own itself. Legal has checked." : PARTS[about].does}</p>${under?.part === "sub" ? `<p>${this.key("place")} looks inside.</p>` : ""}</section>
       <section><h4 class="two"><span>${top ? "Fired from the hull" : "Leaves this factory"}</span><span>At most</span></h4>${out.join("")}${desks.map((line) => `<p class="desks">${line}</p>`).join("")}</section>
-      ${top && rows.length <= 8 ? `<section class="made"><h4>Ingredients</h4>${[["F", "Fibre", "Grass, shrubs, trees"], ["P", "Protein", "Animals"], ["S", "Sugar", "Flowers, wasps, weather"]].map(([kind, name, from]) => `<p>${productIcon(raw(kind))}<b>${name}</b><span>${from}</span></p>`).join("")}</section>` : ""}
+      ${top ? `<div class="spare"><i></i><section class="made"><h4>Ingredients</h4>${[["F", "Fibre", "Grass, shrubs, trees"], ["P", "Protein", "Animals"], ["S", "Sugar", "Flowers, wasps, weather"]].map(([kind, name, from]) => `<p>${productIcon(raw(kind))}<b>${name}</b><span>${from}</span></p>`).join("")}</section></div>` : ""}
       <footer>
         <p>${this.key("place")} place or drag</p><p>${this.key("remove")} lift out</p><p>${this.key("rotate")} turn</p><p>${this.key("cycle")} change part</p>${top && game.returnable ? `<p class="again">${this.key("back")} back to the offers</p>` : ""}
         <button class="go" data-do="press" data-value="${top ? "factory" : "back"}">${this.key(top ? "factory" : "back")} ${top ? "Back to work" : "Back out"}</button>
@@ -231,10 +231,10 @@ export class Hud {
   }
 
   paused() {
-    const { menu } = this.game;
+    const { menu, sure } = this.game;
     return `<div class="notice"><h1>On a break</h1><p>Unpaid.</p>
       <button class="line ${menu === 0 ? "on" : ""}" data-do="menu" data-value="0">Keep growing</button>
-      <button class="line ${menu === 1 ? "on" : ""}" data-do="menu" data-value="1">Dissolve and start again</button></div>`;
+      <button class="line ${menu === 1 ? "on" : ""}" data-do="menu" data-value="1">${sure && menu === 1 ? "Press again to dissolve" : "Dissolve and start again"}</button></div>`;
   }
 
   folding() {

@@ -57,7 +57,7 @@ export function stepShots(game) {
 function strike(game, shot) {
   const size = SHOT.radius * wide(shot.product.mass);
   for (const creature of near(game, shot.x, shot.y, size + 1.3)) {
-    if (creature.id === shot.skip || (creature.flow ? creature.state === "dry" : isEdible(game, creature)) || creature.boss || isHidden(creature)) continue;
+    if (creature.id === shot.skip || (creature.flow ? creature.state === "dry" || creature.low : isEdible(game, creature)) || creature.boss || isHidden(creature)) continue;
     if (Math.hypot(creature.x - shot.x, creature.y - shot.y) < creature.r + size) return creature;
   }
   const storm = game.creatures.find((creature) => creature.boss);

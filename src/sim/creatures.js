@@ -42,7 +42,7 @@ export const isHidden = (creature) => creature.state === "under";
 
 // The weather is on the menu before it's within reach: it has to be shot down first. A river can always be boiled dry.
 const AWAY = ["retreat", "sunk", "under", "asleep", "dry"];
-export const isTarget = (game, creature) => !AWAY.includes(creature.state) && (!isEdible(game, creature) || Boolean(creature.boss || creature.flow));
+export const isTarget = (game, creature) => !AWAY.includes(creature.state) && !creature.low && (!isEdible(game, creature) || Boolean(creature.boss || creature.flow));
 
 // Frozen food keeps: you can get it down up to two levels early.
 export const canSwallow = (game, creature) =>

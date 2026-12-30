@@ -88,7 +88,7 @@ export class River {
       const node = this.nodes[i];
       if (node && i !== before) {
         if (node.frozen > 0) swell.force = 0;
-        else if (node.state === "dry") swell.force -= SURGE.spent;
+        else if (node.state === "dry" || node.low) swell.force -= SURGE.spent;
         if (swell.force < 0.35) {
           swell.gone = true;
           game.emit("ebb", { x: node.x, y: node.y });
@@ -133,9 +133,12 @@ export class River {
       if (node.frozen > 0) node.frozen -= TICK;
       // It fills from upstream, so a dry stretch below a dry stretch waits.
       else if (!i || this.nodes[i - 1].state !== "dry" || node.state !== "dry") node.hp = Math.min(KIND.hp, node.hp + (KIND.hp / RIVER.refill) * TICK);
-      if (node.state === "dry" && node.hp > KIND.hp * 0.4) node.state = "walk";
+      // Water always finds its way to the end you're drinking from, or there'd be nothing there to aim for.
+      const tame = this.served && this.nodes.length - i <= RIVER.tame;
+      if (node.state === "dry" && (tame || node.hp > KIND.hp * 0.4)) [node.state, node.low] = ["walk", true];
+      if (node.hp > KIND.hp * 0.4) node.low = false; // too shallow to carry a swell, wet or not
       const swell = this.swollen(i);
-      const want = node.state === "dry" ? 0 : KIND.r * (0.35 + (0.65 * node.hp) / KIND.hp + swell * 0.75);
+      const want = node.state === "dry" ? 0 : KIND.r * ((tame ? 0.55 : 0.35) + ((tame ? 0.45 : 0.65) * Math.max(0, node.hp)) / KIND.hp + swell * 0.75);
       node.wide += (want - node.wide) * (swell > 0.1 ? 0.3 : 0.08);
       const next = this.nodes[i + 1] || node;
       const from = next === node ? this.nodes[i - 1] || node : node;

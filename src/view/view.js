@@ -583,7 +583,7 @@ export class View {
     const lift = cell ? (cell.part === "belt" ? 0.12 : 0.72) : 0.05;
     factory.drawCursor(matrix, builder.x, builder.y, lift, INK.paper, this.looked[0]);
     const held = hand !== "belt" || !cell;
-    if (held && builder.fits(hand) && !builder.drag && !(cell && hand.startsWith("sub"))) factory.drawGhost(matrix, hand, builder.x, builder.y, builder.shaped(hand).d, lift + 0.12 + Math.sin(this.time * 5) * 0.05);
+    if (held && cell?.part !== "sub" && builder.fits(hand) && !builder.drag && !(cell && hand.startsWith("sub"))) factory.drawGhost(matrix, hand, builder.x, builder.y, builder.shaped(hand).d, lift + 0.12 + Math.sin(this.time * 5) * 0.05);
   }
 
   drawCreatures() {
@@ -647,7 +647,7 @@ export class View {
       if (editing) return;
       fx.disc.add(pose(x, 0.07, y, 0, reach * share), INK.danger);
       fx.ring.add(pose(x, 0.08, y, 0, reach), INK.danger);
-      if (Math.hypot(x - game.player.x, y - game.player.y) < game.half * 1.5 + reach) fx.ring.add(pose(x, game.half * 0.95, y, 0, reach), INK.danger);
+      if (Math.hypot(x - game.player.x, y - game.player.y) < game.half * 1.5 + reach) for (const wide of [reach, reach * share]) fx.ring.add(pose(x, game.half * 0.95, y, 0, wide), INK.danger);
     };
     if (kind.ai === "burrow") {
       if (state === "under") return swarm.add(pose(x, -0.16, y, creature.a, 0.5, 0.42 + Math.abs(Math.sin(this.time * 14 + creature.id)) * 0.12, 0.5), accent);

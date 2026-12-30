@@ -98,6 +98,7 @@ export class Game {
   }
 
   setMode(mode) {
+    this.came = this.mode; // the last screen
     this.mode = mode;
     this.modeTicks = 0;
     this.held.clear();
@@ -130,7 +131,8 @@ export class Game {
     if (this.mode === "drive") {
       if (STEER[action]) this.held.add(action);
       else if (action === "factory") this.openFactory();
-      else if (action === "back") this.setMode("paused"), (this.menu = 0);
+      // Someone backing out of three factories presses it once too often.
+      else if (action === "back" && !(this.came === "build" && this.modeTicks < 30)) this.setMode("paused"), (this.menu = 0), (this.sure = false);
       return;
     }
     if (this.mode === "title") {
@@ -144,9 +146,10 @@ export class Game {
       return;
     }
     if (this.mode === "paused") {
-      if (action === "up" || action === "down") this.menu = 1 - this.menu;
+      if (action === "up" || action === "down") (this.menu = 1 - this.menu), (this.sure = false);
       else if (action === "back") this.setMode("drive");
-      else if (action === "place") this.menu === 0 ? this.setMode("drive") : this.reset(this.rng.int(1e9));
+      else if (action === "place" && this.menu === 0) this.setMode("drive");
+      else if (action === "place") this.sure ? this.reset(this.rng.int(1e9)) : (this.sure = true); // a whole run is worth asking twice
       return;
     }
     if (this.mode === "dead" || this.mode === "won") {
@@ -540,8 +543,10 @@ export class Game {
     if (creature.hp > 0) return;
     if (creature.flow) {
       if (creature.state === "dry") return;
-      creature.state = "dry";
       creature.hp = 0;
+      creature.low = true;
+      if (this.river?.tame(creature)) return;
+      creature.state = "dry";
       return this.emit("dry", { x: creature.x, y: creature.y });
     }
     if (creature.boss && isEdible(this, creature)) {

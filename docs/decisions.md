@@ -14,6 +14,9 @@ Newest first. Log choices that shape the game or would be awkward to undo, not e
 - The storm drops more bolts with every bite taken out of it, some of them beside you. Driving straight at it without dodging is meant to lose more often than not. The test for that situation now keeps the hull full and only asks whether the guns bring the storm down, because surviving it is a separate question.
 - From the second class on, a new level pays a little under half at first and catches up over 21 seconds. A strong factory used to skip through levels, and the shortest wins took six minutes.
 - Waste leaves in small bin bags, three things to a bag. In its own colours it looked like gunfire.
+- The stretch of river you're drinking from never runs dry. Good guns used to empty it, so the price tag and the bursts stood on open grass for more than half of the last fight. Shooting it still makes it go down faster and too shallow to carry a swell or stop a shot, and further up it still runs dry. Without that the river beat three times as many bots, and only the Flash Freezer helped.
+- Giving up a run takes two presses, and one Esc too many on the way out of the factory does nothing. The two together could end an eleven-minute run by accident.
+- A full tray goes into two columns and the ingredients give way to it, so the buttons at the bottom are always there.
 - An outline is never thicker than the thing it surrounds, and the subsidiary under the cursor is held up at nearly twice its size when only belts are beside it. Two factories down used to be a black smudge.
 - Everything loose over or beside the hull shrinks away while you edit: stalls, shots, goods, fires. A market stall could cover the whole grid, and the game is stopped at the desk, so it never left.
 - A tap on a machine no longer turns it. Turning is R, the wheel or RT, as the panel says. A second tap to be sure used to turn the machine just placed, and could silence every gun.

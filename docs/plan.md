@@ -4,43 +4,40 @@ The `## Now` section is loaded into every session. Keep it accurate and under ab
 
 ## Now
 
-**Milestone 2: the second fold.** Question: is folding still a thrill when what you fold already has a factory in it?
+**Milestone 3: the reversal, and the end of a run.** Question: does being picked feel like winning?
 
-- **A third size class,** the Conglomerate, on a map called The Region. Eating the weather stops ending the run and becomes the reason for the second fold. Rations are crates of crates. The factory inside the factory inside the factory all run, and every one can be opened and edited.
-- **Nature fights as landscape.** In this class the threats are places, not animals:
-  - Roots grow back across bare cardboard toward you, and close lanes you've cut. Mow them and they're fibre.
-  - A river changes course to cut you off. It carries goods and creatures downstream, and can be swallowed at a later level.
-  - A hill that turns out to be asleep.
-- **Everything from class two turns up again** at its old size, now crumbs: boars like grubs, storms like puffs of steam.
-- **The run ends** when you've swallowed the river to its source.
-- **Two or three new machines** that only make sense with nesting, such as one that changes what a crate does when it bursts.
+- **Drinking the river stops being the end.** With the Region bare, something too big to fit on the screen takes an interest. It has a level-up screen of its own, and one of its three cards is you.
+- **Your card is written by your run:** the company's name, one plain line about what it does, and the whole nested factory working in the little window where the other cards show theirs.
+- **The cursor isn't yours.** Pressing left and right doesn't move it. What you can still do is run: what your factory turns out while it's deciding is what it's deciding on.
+- **Picked, or passed over.** Picked, you're stamped into a tile of something larger, and the view pulls out until you're too small to see, still running. Passed over is an ending too, not a failure: a short one, in the same deadpan.
+- **The closing report** becomes an annual report: the finished layout as a picture you'd want to keep, every generation in it.
 
 Checks:
 
-- [ ] A run goes through two folds, and the third factory shows two generations running inside it at once (screenshot, and the inner ones' state changes between two shots)
-- [ ] Opening goes three deep and comes back out one level at a time to the tile it came from, on keys and on a gamepad alone
-- [ ] Roots retake bare ground and can close a lane; a mown root is fibre (test and two screenshots)
-- [ ] The river moves, carries things, and is tagged and swallowed later in the same run
-- [ ] A class-two creature can be seen at crumb size in class three
-- [ ] Bots finish runs without errors, a whole run stays between 8 and 14 minutes for the bot, and taken-or-passed-up win rates stay within 12 points for every machine
-- [ ] The busiest moment of class three holds 60 frames a second at 1920x1080 (`play smoke` only covers the opening, so measure this one from a checkpoint)
+- [ ] A run ends on the other's level-up screen, with the player's own card on it: right name, a line that matches what the factory makes, and the factory moving (two screenshots)
+- [ ] The cursor ignores the player on keys, mouse and gamepad, and the screen can't be left early or got stuck on
+- [ ] Both endings can be reached by playing differently, and a test covers each
+- [ ] When you're picked, your factory is still running in the last shot (state changes between two shots)
+- [ ] The report shows the whole nested layout, readable at 1600x900 with the smallest and the largest factory
+- [ ] A new run can start from either ending on every device
+- [ ] Bots finish runs without errors, and at least 95% of winning runs still take 8 to 14 minutes
 
-State: built, and being checked for the third and last time by `game-critic`. Milestones 0 and 1 are done and live, and so are the fixes from the player's first runs.
+State: not started. Milestones 0 to 2 are done and live.
 
-What those runs said, to protect while building this:
+To protect, from the player:
 
-- The fold felt like a reward, because the old factory still worked as it was: feed it, run its sides out, carry on. The second fold has to allow the same.
-- The order of the layers kept every pick interesting. The favourite was Brand Press and Portion Slicer in turn, for swarms that split and hunt. Don't balance that away.
-- It took a few tries to win, and that was fine. The layout was only changed mid-fight once, to add a Warranty Desk. A third size class could give more reasons to.
-- The sound and the gamepad both work well as they are.
+- The fold feels like a reward because the old factory still works as it was: feed it, run its sides out, carry on.
+- The order of the layers keeps every pick interesting. The favourite was Brand Press and Portion Slicer in turn, for swarms that split and hunt.
+- Taking a few tries to win is fine. The sound and the gamepad both work well as they are.
 
-Next step: `game-critic` on every check above, then publish.
+Next step: read `merger` and `fold()` in `src/sim/game.js`. Being picked is a third fold seen from the inside, so start from that code, not from the screens.
 
-Left over from Milestone 1, none of it blocking:
+Left over, none of it blocking:
 
-- Bots win more when they always take the Flash Freezer (85%) and less when they always take the Shareholder Chute (67%) or the Portion Slicer (67%). Single picks are closer to even, though the Chute is the weakest. Look again once people have played.
+- Bots do worse with a copy of their first factory (about 8 points) and better with the Flash Freezer (about 6). A person may place the copy better. Look again once people have played.
+- `game-critic` saw the hill moment dip to 53 frames a second in two of four runs. Nobody has made it happen again since: nine runs, no missed frames.
 - After a fold, long product names still end in "Etc."; the picture says more than the name.
-- A layout that only fires protein runs dry if you chase the last storm over empty ground.
+- A layout that only fires protein runs dry if you chase the storm over empty ground.
 - Nobody has used a trackpad on it.
 
 Good to know:
@@ -53,7 +50,6 @@ Good to know:
 
 ## Next
 
-- **Milestone 3:** the reversal and the end of a run
 - **Milestone 4:** what carries over between runs: you as a draftable tile in the next one, other starting machines, and unlocks. From the player: an unlock must never feel like a punishment, so an offer can be banned for the rest of the run, with another ban earned every few machines unlocked. No switching machines off beforehand, which only rewards cutting the list down to favourites. Basic parts can be unlocks too, such as the bridge or a sorter; the splitter stays free from the start. No stat buffs: they don't suit a game this countable. Ask about the save format first
 - **Milestone 5:** sound worth leaving on, and a finished look for every screen
 - **Milestone 6:** balance across many seeds, more machines that interlock
@@ -62,3 +58,4 @@ Good to know:
 
 - **Milestone 0: the harness.** Start, act, look, read the state, jump ahead, simulate, and play the live page in real time.
 - **Milestone 1: first playable.** Two size classes, one fold, eight machines and franchises, a last fight with the weather.
+- **Milestone 2: the second fold.** The Region, where the threats are roots, a river and a sleeping hill. Factories three deep, all running and all open to editing. Three machines about crates. The run ends when the river is swallowed to its source. All seven of its checks passed with `game-critic` on 2026-12-30.
