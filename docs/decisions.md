@@ -2,11 +2,24 @@
 
 Newest first. Log choices that shape the game or would be awkward to undo, not every small one. When a decision is replaced, leave the old entry and link the new one.
 
+## 2026-12-30: What the second milestone's critic changed
+
+- The Warranty Desk keeps every second thing and passes the rest along. As a dead end it swallowed everything mown, and in the third class the guns were silent for 45% of the time there was something dangerous to shoot. Now it's about 10%. Rejected: more fibre, which feeds the same trap. This is the mistake the Shareholder Chute made before it, so the rule is general now: no machine takes a whole line.
+- Direct Mail posts a copy of every second thing instead of the thing itself, for the same reason.
+- However good the goods are, a hull is mended at 4% a second at most (`MEND`). Without a limit a rich enough factory couldn't be hurt, and nothing at the end of a run mattered.
+- The river's swells come in sets, up to three by the end, with a lull after each. The lull is when to drink. One dry stretch weakens a swell, three in a row stop it, and a frozen one stops it at once, so shooting upstream protects you. This replaces the single swell in the entry below, which nobody ever lost to.
+- The storm drops more bolts with every bite taken out of it, some of them beside you. Driving straight at it without dodging is meant to lose more often than not. The test for that situation now keeps the hull full and only asks whether the guns bring the storm down, because surviving it is a separate question.
+- From the second class on, a new level pays half at first and catches up over 20 seconds. A strong factory used to skip through levels, and the shortest wins took six minutes.
+- Waste leaves in small bin bags, three things to a bag. In its own colours it looked like gunfire.
+- An outline is never thicker than the thing it surrounds, and the subsidiary under the cursor is held up at nearly twice its size. Two factories down used to be a black smudge.
+
+To undo: each stands alone. The numbers are in `src/data/tuning.js`.
+
 ## 2026-12-30: The Region, and what the second fold needed
 
 - The river's points, the hills and the tips of the roots are creatures. Shots, frost, homing, price tags and the mouth work on them with no rules of their own, which is what "one rule at every scale" promises. Rejected: terrain with separate damage rules.
 - Bare ground isn't permanent in the third class. Roots cross it, a root left alone turns back into meadow or forest, and the river leaves grass where it's been. Mowing is what you do to an enemy there, so the enemy can undo it. The first two classes keep the old promise.
-- The river is eaten from its wet end, a stretch at a time, and fights back with swells that run down it and burst out of the end you're drinking. A dry or frozen stretch stops one. Without them the last fight only asked you to park.
+- The river is eaten from its wet end, a stretch at a time, and fights back with swells that run down it and burst out of the end you're drinking. A dry or frozen stretch stops one (changed in the entry above). Without them the last fight only asked you to park.
 - Eating the storm folds you, whatever your growth says. The fold is the reward for the biggest thing in the class, both times.
 - Time slows as you go in. The floor you're standing on always runs at normal speed and the ones around it wait; at true speed the innermost factory runs sixteen times too fast to follow. Outside the editor nothing is slowed.
 - Three machines are only offered once you own a subsidiary, because they're about crates: Pop-Up Shop sells a crate one thing at a time from where it lands, Unboxing Room empties one onto the belt, and Direct Mail skips every wall between it and the outside. Direct Mail also reaches further than any barrel; without that it had nothing to offer on the outermost floor.

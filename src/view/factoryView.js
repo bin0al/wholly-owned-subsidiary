@@ -9,6 +9,7 @@ import { INK, Swarm, within } from "./ink.js";
 import { parts } from "./models.js";
 
 const QUARTER = Math.PI / 2;
+const HELD = 0.8; // how much bigger a subsidiary is while you look at it
 const BELTS = ["belt", "bendRight", "bendLeft"];
 
 // How far along its way through a cell something is, from side `from` (t = 0) to side `to` (t = 1).
@@ -34,12 +35,11 @@ export class FactoryView {
     }
     this.pixels = 1e4; // how many one unit of world covers on screen
     this.quiet = 0; // how many of the outermost factories are drawn without their goods
-    this.frames = new Map(); // where each factory was last drawn, for the editor
+    this.held = new Map(); // subsidiaries being looked at, and how far up each has come
   }
 
   // `matrix` maps the grid: one unit a cell, centred, front toward +x.
   drawFactory(factory, matrix, depth = 0) {
-    this.frames.set(factory, matrix.clone());
     const { swarms } = this;
     // One cell on screen. Under a pixel or two there's nothing to see inside a tile.
     const dots = this.pixels * Math.hypot(matrix.elements[0], matrix.elements[1], matrix.elements[2]);
@@ -57,10 +57,13 @@ export class FactoryView {
         this.drawBelt(cell, factory.ticks, matrix, x, z, here, dots > 6);
       } else if (part === "sub") {
         // The whole tile hops when a crate ships, belts and all.
-        const hop = depth < this.quiet ? 0 : Math.sin((cell.worked / 10) * Math.PI) * 0.1; // not while you're standing in it
-        swarms.sub.add(within(matrix, x, hop, z, a, 1, 1, 1, here));
+        // And the one under the cursor is held up, so you can see what's in it.
+        const held = this.held.get(cell.nested) || 0;
+        const size = 1 + held * HELD;
+        const hop = held * 0.45 + (depth < this.quiet ? 0 : Math.sin((cell.worked / 10) * Math.PI) * 0.1); // not while you're standing in it
+        swarms.sub.add(within(matrix, x, hop, z, a, size, size, size, here));
         const inner = pool[depth * 2 + 1];
-        within(matrix, x, 0.105 + hop, z, a, 0.84 / GRID, 0.84 / GRID, 0.84 / GRID, inner);
+        within(matrix, x, 0.105 * size + hop, z, a, (0.84 * size) / GRID, (0.84 * size) / GRID, (0.84 * size) / GRID, inner);
         if (depth < 3) this.drawFactory(cell.nested, inner.clone(), depth + 1);
       } else {
         const stamp = cell.worked > 0 ? 1 - Math.sin((cell.worked / 10) * Math.PI) * 0.22 : 1;
@@ -100,7 +103,7 @@ export class FactoryView {
     const time = PARTS[cell.part].time || 12;
     for (const slot of cell.slots) {
       if (!slot.item) continue;
-      const t = Math.min(PARTS[cell.part].sink ? 0.5 : 1, slot.t / time); // what a desk takes stays taken
+      const t = Math.min(1, slot.t / time);
       if (cell.part === "belt") {
         const spot = along(slot.from === cell.d ? opposite(cell.d) : slot.from, cell.d, 0.01 + t * 0.98);
         this.drawProduct(slot.item, matrix, x + spot.x, 0.08, z + spot.z, 0, 0.62, depth);
@@ -143,9 +146,21 @@ export class FactoryView {
     });
   }
 
-  drawCursor(matrix, x, y, lift, ink) {
+  // One subsidiary comes up, and the others go back down.
+  hold(chosen) {
+    if (chosen && !this.held.has(chosen)) this.held.set(chosen, 0);
+    for (const [factory, up] of this.held) {
+      const next = up + ((factory === chosen ? 1 : 0) - up) * 0.2;
+      if (factory !== chosen && next < 0.01) this.held.delete(factory);
+      else this.held.set(factory, next);
+    }
+  }
+
+  drawCursor(matrix, x, y, lift, ink, under) {
     const middle = (GRID - 1) / 2;
-    this.swarms.cursor.add(within(matrix, middle - y, lift, x - middle, 0, 1, 1, 1, pool[9]), ink);
+    const held = this.held.get(under) || 0;
+    const size = 1 + held * HELD;
+    this.swarms.cursor.add(within(matrix, middle - y, lift + held * 0.3, x - middle, 0, size, 1, size, pool[9]), ink);
   }
 
   drawGhost(matrix, hand, x, y, d, lift) {

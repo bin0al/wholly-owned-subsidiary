@@ -39,7 +39,7 @@ export const LAYERS = {
     machine: "Flash Freezer",
     ink: 0xbfe9f7,
     does: "Freezes enemies on impact. You can swallow a frozen one up to two levels early.",
-    open: { freeze: { radius: 1.05, seconds: 2 } },
+    open: { freeze: { radius: 1.05, seconds: 1.7 } },
   },
   shop: {
     adjective: "Pop-Up",
@@ -69,8 +69,8 @@ export const PARTS = {
   ...layerParts,
   bundle: { name: "Variety Packer", does: "Packs any three things into one shot. It bursts on impact and all three fly on.", ink: 0xb8854f, time: 20, weight: 6 },
   unbox: { name: "Unboxing Room", does: "Opens each crate and sends on what's inside, one thing at a time. Layers around the crate end up around everything in it.", ink: 0xe3c793, time: 18, weight: 6, unbox: 8, from: 2 },
-  mail: { name: "Direct Mail", does: "Fires goods straight out of the hull on the side it points to, however deep the factory it's in. They go further than anything else you fire.", ink: 0xf4ecd9, time: 12, weight: 6, mail: true, from: 2 },
-  repair: { name: "Warranty Desk", does: "Repairs your hull with the goods you send in. More layers repair more. Takes nothing while the hull is full.", ink: 0x2b49d6, time: 24, weight: 5, sink: "repair" },
+  mail: { name: "Direct Mail", does: "Copies every second thing that passes and fires the copy straight out of the hull, however deep it is. Copies fly further.", ink: 0xf4ecd9, time: 12, weight: 6, mail: true, patience: 20, from: 2 },
+  repair: { name: "Warranty Desk", does: "Repairs your hull with every second thing that passes. More layers repair more. Takes nothing while the hull is full.", ink: 0x2b49d6, time: 24, weight: 5, share: "repair" },
   dividend: { name: "Shareholder Chute", does: "Passes goods along. If the line ahead is blocked, it turns them into growth instead. More layers, more growth.", ink: 0x1c1a1f, time: 24, weight: 6, cut: "dividend", patience: 20 },
   sub: { name: "Subsidiary", does: "A whole working factory in one tile. Crates go in at the white edge and come out where its own belts lead, or at any side with a belt waiting.", ink: 0x2b49d6, weight: 0 },
 };

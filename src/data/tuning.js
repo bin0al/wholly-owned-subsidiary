@@ -42,13 +42,17 @@ export const RIVER = {
   drag: 2.2, // and how fast it carries you
   toll: 0.7, // seconds between hits while you're in it
   refill: 9, // seconds for a dry stretch to fill up again
-  gulp: 5, // how much faster the wet end goes down than anything else in the mouth
+  gulp: 3, // how much faster the wet end goes down than anything else in the mouth
   tame: 5, // points at the wet end that are harmless, and can be swallowed together, once it's on the menu
   ashore: 16, // how far from the edge of the map the wet end pulls back to be eaten
 };
-// On the menu, the river fights back: a swell runs down it and bursts out of the wet end.
-// A dry or frozen stretch stops one, so whatever your guns can reach upstream protects you.
-export const SURGE = { every: 3.4, first: 2.5, from: 24, speed: 3.4, warning: 1, reach: 4.6, damage: 20, push: 9 };
+// On the menu, the river fights back: swells run down it and burst out of the wet end. They come
+// in sets, one at first and up to three by the end, and the lull between is when to drink. A dry
+// stretch takes the force out of one and a frozen stretch stops it, so whatever your guns can
+// reach upstream protects you.
+export const SURGE = { lull: 3.2, least: 2, apart: 0.75, set: 3, first: 1.5, from: 18, speed: 4.6, spent: 0.3, warning: 1, reach: 5.4, damage: 30, push: 9 };
+// The storm that ends the second class throws more at you with every bite you take out of it.
+export const VOLLEY = { every: 2.4, bolts: 2, damage: 20, warning: 0.95, spots: [[0, 0], [0.7, 0], [0.6, 3.6], [0.6, -3.6], [1.3, 0], [1.2, 3.6]] };
 export const HILL = { wakes: 3, near: 5, slam: 6.2, windup: 0.95 };
 
 // Mowing is mostly ammunition; animals are mostly growth.
@@ -61,11 +65,14 @@ export const GROWTH = {
   3: [0, 80, 115, 150, 190, 230, 270, Infinity],
 };
 // A level that drags on pays better and better, and the thing at the top of a class
-// tires, so a weak factory slows a run down without stalling it.
-export const IMPATIENCE = { after: 36, double: 18 };
+// tires, so a weak factory slows a run down without stalling it. From the second class on, a new
+// level starts by paying less, so a strong one can't skip through them.
+export const IMPATIENCE = { after: 36, double: 18, slow: 0.5, warm: 20 };
 
 export const DOCK = { cooldown: 9, range: 11.5, arc: 1.2 };
 export const POST = { every: 3, range: 18, reach: 1.7 }; // direct mail goes further than anything else
-export const SHOT = { speed: 15, range: 12, radius: 0.3, damage: 3, perLayer: 0.25, carton: 0.6 };
+export const SHOT = { speed: 15, range: 12, radius: 0.3, damage: 3, perLayer: 0.25, carton: 0.7 };
 export const CHUTE = { cap: 7, stuck: 60 };
-export const SCORES = { heal: 1.1, dividend: 0.75, payout: 0.03, wrap: 1.5, crate: 1.1 };
+// However good the goods, a hull is only mended so fast: percent a second, and how much of that can be saved up.
+export const MEND = { most: 4, saved: 5 };
+export const SCORES = { heal: 1.5, dividend: 0.75, payout: 0.03, wrap: 1.5, crate: 1.1 };

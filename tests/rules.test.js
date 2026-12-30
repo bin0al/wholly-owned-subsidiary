@@ -10,7 +10,7 @@ import { BARE, ROOT, WATER } from "../src/sim/ground.js";
 import { shoot } from "../src/sim/shots.js";
 import { CREATURES, WAVES } from "../src/data/creatures.js";
 import { CARD_PARTS, LAYERS, PARTS } from "../src/data/parts.js";
-import { FOLD_SCALE, SURGE } from "../src/data/tuning.js";
+import { FOLD_SCALE, MEND, SURGE, TICK } from "../src/data/tuning.js";
 import { Demo } from "../src/view/demo.js";
 
 const line = (def, ...cells) => cells.forEach(([x, y, d, part = "belt", sub]) => (def.cells[at(x, y)] = { part, d, sub }));
@@ -283,6 +283,63 @@ test("a Shareholder Chute leaves a moving line alone, and pays out what gets stu
   assert.ok(stuck.cut > 50 && !stuck.fired, JSON.stringify(stuck));
 });
 
+test("a Warranty Desk keeps every second thing, and nothing at all while there's nothing to mend", () => {
+  const count = (hurt, on = true) => {
+    const defs = { a: createDef("a", "A", 1) };
+    line(defs.a, [0, 0, 2], [0, 1, 2, "repair"], ...(on ? [[0, 2, 3]] : []));
+    const seen = { fired: 0, kept: 0 };
+    const factory = new Factory(defs, "a");
+    const env = { dock: () => ++seen.fired > 0, sink: () => hurt && ++seen.kept > 0, spill() {} };
+    for (let i = 0; i < 2400; i++) {
+      if (i % 40 === 0) factory.feed(raw("F"), env);
+      factory.tick(env);
+    }
+    return seen;
+  };
+  const hurt = count(true);
+  assert.ok(hurt.kept > 20 && Math.abs(hurt.kept - hurt.fired) <= 1, JSON.stringify(hurt));
+  const whole = count(false);
+  assert.ok(whole.fired > 50 && !whole.kept, JSON.stringify(whole));
+  const end = count(true, false);
+  assert.ok(end.kept > 50 && !end.fired, `with nowhere to pass things on to, it keeps them all: ${JSON.stringify(end)}`);
+});
+
+test("Direct Mail copies every second thing that passes, and posts what can't go on", () => {
+  const count = (...rest) => {
+    const defs = { a: createDef("a", "A", 1) };
+    line(defs.a, [0, 0, 2], [0, 1, 2, "mail"], ...rest);
+    const seen = { fired: 0, posted: 0 };
+    const factory = new Factory(defs, "a");
+    const env = { dock: () => ++seen.fired > 0, mail: () => ++seen.posted > 0, sink: () => true, spill() {} };
+    for (let i = 0; i < 2400; i++) {
+      if (i % 40 === 0) factory.feed(raw("F"), env);
+      factory.tick(env);
+    }
+    return seen;
+  };
+  const on = count([0, 2, 3]);
+  assert.ok(on.fired > 50 && Math.abs(on.posted * 2 - on.fired) <= 2, JSON.stringify(on));
+  const last = count();
+  assert.ok(last.posted > 50 && !last.fired, JSON.stringify(last));
+  const deadEnd = count([0, 2, 1], [1, 2, 1]);
+  assert.ok(deadEnd.posted > 30, `a dead end: ${JSON.stringify(deadEnd)}`);
+});
+
+test("a hull is only mended so fast, whatever goes in", () => {
+  const game = driving(2);
+  reach(game, "region");
+  game.creatures = [];
+  game.hp = 10;
+  let mended = 0;
+  for (let i = 0; i < 60 * 5; i++) {
+    game.glue = Math.min(MEND.saved, game.glue + MEND.most * TICK);
+    const before = game.hp;
+    for (let n = 0; n < 5; n++) game.env.sink("repair", wrap("fry", raw("P")));
+    mended += game.hp - before;
+  }
+  assert.ok(mended > MEND.most * 4 && mended <= MEND.saved + MEND.most * 5 + 0.01, `${mended} in 5 s`);
+});
+
 test("the last thing on the menu stays within reach, and takes several bites", () => {
   const game = driving(3);
   reach(game, "weather");
@@ -355,6 +412,7 @@ test("driving straight at the weather still gets it shot down", () => {
     const game = driving(seed);
     reach(game, "weather");
     for (let i = 0; i < 60 * 120 && game.mode === "drive"; i++) {
+      game.hp = 100; // whether you live through it is another matter: this is about the guns
       const storm = game.creatures.find(({ kind }) => kind.boss);
       if (storm) game.steer(storm.x - game.player.x, storm.y - game.player.y);
       game.step();
@@ -596,24 +654,28 @@ test("the river hurts, until it's on the menu; then it goes down from the wet en
   assert.equal(river.nodes.length, 0);
 });
 
-test("a dry stretch stops a swell, and so does a frozen one", () => {
+test("dry stretches wear a swell down, and a frozen one stops it", () => {
   const hit = (spoil) => {
     const game = driving(3);
     reach(game, "finale");
     const { river, player } = game;
     river.calm = 0;
     for (let i = 0; i < 60 * 12; i++) {
-      spoil(river.nodes[river.nodes.length - 9]);
+      spoil((back) => river.nodes[river.nodes.length - back]);
+      game.hp = 100;
       Object.assign(player, { x: river.end.x + 4, y: river.end.y, a: 0, v: 0 });
       game.creatures = [];
       run(game, 1);
-      if (game.stats.hurt.River) return true;
+      if (game.stats.hurt.River) return game.stats.hurt.River;
     }
-    return false;
+    return 0;
   };
-  assert.ok(hit(() => {}));
-  assert.ok(!hit((node) => ((node.hp = 0), (node.state = "dry"))));
-  assert.ok(!hit((node) => (node.frozen = 1)));
+  const dry = (...backs) => (node) => backs.forEach((back) => Object.assign(node(back), { hp: 0, state: "dry" }));
+  const whole = hit(() => {});
+  const weak = hit(dry(9));
+  assert.ok(whole > 0 && weak > 0 && weak < whole, `${weak} of ${whole}`);
+  assert.equal(hit(dry(9, 10, 11)), 0);
+  assert.equal(hit((node) => (node(9).frozen = 1)), 0);
   assert.ok(SURGE.warning >= 1, "long enough to get out of the way");
 });
 

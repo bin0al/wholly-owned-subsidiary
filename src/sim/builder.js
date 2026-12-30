@@ -87,7 +87,7 @@ export class Builder {
   lay(d) {
     const cell = this.cell;
     if (!cell) this.put("belt", d);
-    else if (!exits(cell).includes(d) && !PARTS[cell.part].sink) {
+    else if (!exits(cell).includes(d)) {
       cell.d = d;
       this.touch();
     }
@@ -185,7 +185,7 @@ export class Builder {
   }
 
   rotate() {
-    if (!this.cell || this.cell.part === "bridge" || PARTS[this.cell.part].sink) return;
+    if (!this.cell || this.cell.part === "bridge") return;
     this.cell.d = (this.cell.d + 1) % 4;
     this.touch();
   }

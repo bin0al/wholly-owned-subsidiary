@@ -35,7 +35,8 @@ export class River {
     this.toll = 0;
     this.wet = new Map(); // cells under water, and when the water was last there
     this.sweep = 0;
-    this.surge = null; // how far down the swell has come, in points
+    this.set = 0; // how many of this set of swells have set off
+    this.swells = []; // how far down each has come, in points, and how much is left of it
     this.calm = 0;
     this.flood(game, true);
   }
@@ -72,36 +73,52 @@ export class River {
 
   swell(game) {
     const last = this.nodes.length - 1;
-    if (this.surge === null) {
-      this.calm -= TICK;
-      if (this.calm > 0) return;
-      this.surge = Math.max(0, last - SURGE.from);
-      this.calm = SURGE.every;
+    this.calm -= TICK;
+    if (this.calm <= 0) {
+      // It may start above the spring, so there's as long to see it coming at the end as at the beginning.
+      this.swells.push({ at: last - SURGE.from, force: 1 });
+      const gone = 1 - this.nodes.length / this.whole;
+      if (++this.set < 1 + Math.floor(gone * SURGE.set)) this.calm = SURGE.apart;
+      else [this.set, this.calm] = [0, (SURGE.lull + (SURGE.least - SURGE.lull) * gone) * game.impatience];
     }
-    this.surge += SURGE.speed * TICK;
-    const node = this.nodes[Math.min(last, Math.floor(this.surge))];
-    if (node.state === "dry" || node.frozen > 0) {
-      this.surge = null;
-      return game.emit("ebb", { x: node.x, y: node.y });
+    for (const swell of this.swells) {
+      const before = Math.floor(swell.at);
+      swell.at += SURGE.speed * TICK;
+      const i = Math.min(last, Math.floor(swell.at));
+      const node = this.nodes[i];
+      if (node && i !== before) {
+        if (node.frozen > 0) swell.force = 0;
+        else if (node.state === "dry") swell.force -= SURGE.spent;
+        if (swell.force < 0.35) {
+          swell.gone = true;
+          game.emit("ebb", { x: node.x, y: node.y });
+          continue;
+        }
+      }
+      if (swell.at < last) continue;
+      swell.gone = true;
+      this.burst(game, swell.force);
     }
-    if (this.surge < last) return;
-    this.surge = null;
+    this.swells = this.swells.filter((swell) => !swell.gone);
+  }
+
+  burst(game, force) {
     const { end } = this;
     const { player } = game;
     game.emit("surge", { x: end.x, y: end.y, r: SURGE.reach });
     const far = Math.hypot(player.x - end.x, player.y - end.y) || 1;
     if (far > SURGE.reach + game.half * 0.6) return;
-    game.hurt(SURGE.damage, KIND.name);
+    game.hurt(SURGE.damage * force, KIND.name);
     game.push = { x: ((player.x - end.x) / far) * SURGE.push, y: ((player.y - end.y) / far) * SURGE.push };
   }
 
-  // Seconds until the swell bursts, if there's one on its way.
+  // Seconds until the next swell bursts, if there's one on its way.
   get due() {
-    return this.surge === null ? Infinity : (this.nodes.length - 1 - this.surge) / SURGE.speed;
+    return Math.min(Infinity, ...this.swells.map(({ at }) => (this.nodes.length - 1 - at) / SURGE.speed));
   }
 
   swollen(i) {
-    return this.surge === null ? 0 : Math.exp(-(((i - this.surge) / 1.3) ** 2));
+    return this.swells.reduce((most, { at, force }) => Math.max(most, force * Math.exp(-(((i - at) / 1.3) ** 2))), 0);
   }
 
   // Whether this stretch has stopped being a danger and started being a drink.
@@ -132,15 +149,16 @@ export class River {
     const { player } = game;
     this.clock -= TICK;
     if (this.clock <= 0) {
-      this.clock = onTheMenu ? RIVER.hunt * 0.5 : RIVER.hunt;
+      this.clock = onTheMenu ? 1.2 : RIVER.hunt;
       this.swing = RIVER.swing;
       const spot = { x: player.x + Math.cos(player.a) * RIVER.lead, y: player.y + Math.sin(player.a) * RIVER.lead };
-      // On the menu, the wet end throws itself about instead.
+      // On the menu, the wet end throws itself about instead: at you while there's a swell in it.
       if (onTheMenu) {
         const { end } = this;
+        const lunge = this.due < 1.6;
         const side = end.a + (game.rng.next() < 0.5 ? 1 : -1) * game.rng.range(1.1, 1.9);
-        spot.x = end.x + Math.cos(side) * 11;
-        spot.y = end.y + Math.sin(side) * 11;
+        spot.x = lunge ? player.x : end.x + Math.cos(side) * 11;
+        spot.y = lunge ? player.y : end.y + Math.sin(side) * 11;
       }
       this.aim = spot;
       this.bent = onTheMenu ? nodes.length - 1 : this.nearest(spot.x, spot.y);
@@ -280,7 +298,7 @@ export class River {
       const ahead = dx * cos + dy * sin;
       if (ahead < (tame ? -half : half * 0.4) || ahead > half + 1.4 + node.wide || Math.abs(dy * cos - dx * sin) > mouth + node.wide * 0.5) continue;
       if (tame) {
-        node.hp -= HULL.chew * 4 ** (game.tier - 1) * RIVER.gulp * TICK;
+        node.hp -= HULL.chew * 4 ** (game.tier - 1) * RIVER.gulp * game.impatience * TICK;
         if (node.hp <= 0 || node.frozen > 0) sipped = i;
       } else if (node.frozen > 0 && game.level >= KIND.edible[1] - 2) game.sip(node);
       else game.damage(node, HULL.chew * 4 ** (game.tier - 1) * TICK, true);

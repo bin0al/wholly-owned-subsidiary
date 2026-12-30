@@ -6,7 +6,7 @@ import { canSwallow, isHidden } from "./creatures.js";
 import { survey } from "./factory.js";
 
 // Drives toward food and away from trouble; puts each new part where it does most.
-function mower(game, rng, { always, never } = {}) {
+function mower(game, rng, { always, never, reckless } = {}) {
   if (game.mode === "drive") {
     if (game.tick % 8) return;
     const { player } = game;
@@ -29,10 +29,10 @@ function mower(game, rng, { always, never } = {}) {
         score += canSwallow(game, creature) ? pull(player, creature, cos, sin, creature.boss ? 500 : 7 / creature.shrink) : -pull(player, creature, cos, sin, creature.kind.damage * 0.9);
       }
       for (const node of game.river?.nodes || []) {
-        if (node === game.river.end && game.river.served) score += chase(player, node, cos, sin) * (game.river.due < 0.9 ? -20 : 14);
+        if (node === game.river.end && game.river.served) score += chase(player, node, cos, sin) * (reckless || game.river.due > 0.8 ? 14 : Math.hypot(node.x - player.x, node.y - player.y) < 7.2 ? -20 : 0);
         else if (node.state !== "dry" && !game.river.tame(node) && node.frozen <= 0) score -= pull(player, node, cos, sin, 5);
       }
-      for (const bolt of game.bolts) score -= pull(player, bolt, cos, sin, 14);
+      if (!reckless) for (const bolt of game.bolts) score -= pull(player, bolt, cos, sin, 14);
       if (score > best) [best, x, y] = [score, cos, sin];
     }
     game.steer(x, y);

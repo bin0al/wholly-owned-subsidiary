@@ -28,7 +28,7 @@ const SCENES = {
   mail: { foes: [[8.4, -1.2, 5], [10.4, 0.9, 5]], end: 130, still: 72 },
   unbox: { end: 190, still: 104 },
   bundle: { foes: [[7.8, 0, 7], [9.9, -1.7, 3], [11.4, 0, 3], [9.9, 1.7, 3]], end: 150, still: 86 },
-  repair: { end: 190, still: 128 },
+  repair: { end: 190, still: 96 },
   dividend: { end: 210, still: 128 },
   sub: { end: 150, still: 84 },
 };
@@ -85,7 +85,7 @@ export class Demo {
       const wait = this.part === "dividend" && i ? 20 : 0;
       if (age !== start + 26 + wait) continue;
       this.stamped = 10;
-      if (script.bar && !(this.part === "dividend" && !i)) this.full = Math.min(1, this.full + product.price * 0.075);
+      if (script.bar && !(this.part === "dividend" && !i) && !(this.part === "repair" && i === 1)) this.full = Math.min(1, this.full + product.price * 0.075);
     }
     if (script.posts && script.at.includes(age)) shoot(this, script.posts, HULL_EDGE, -0.3 + script.at.indexOf(age) * 0.6, script.at.indexOf(age) ? 0.12 : -0.18);
     if (script.fires && age === script.at) shoot(this, script.fires, MUZZLE, 0, 0);
@@ -149,7 +149,7 @@ export class Demo {
 
     if (this.part === "mail") this.paintFloors(g, X, Y, unit, line);
     this.paintBelt(g, X, Y, unit, this.part === "mail" ? 0.9 : -1, MACHINE);
-    const ahead = { dividend: 7.4, sub: WIDE + 1, unbox: WIDE + 1 }[this.part];
+    const ahead = { mail: 4, dividend: 7.4, repair: 7.4, sub: WIDE + 1, unbox: WIDE + 1 }[this.part];
     if (ahead) this.paintBelt(g, X, Y, unit, MACHINE, ahead, this.part === "dividend" && this.age > 45);
 
     for (const patch of this.patches) {
@@ -188,7 +188,10 @@ export class Demo {
       const t = (age - start) / 26;
       const from = part === "mail" ? 0.9 : -0.8;
       if (t > 0 && t < 1) goods(product, from + t * (MACHINE - from), 0, part === "mail" ? 0.7 : 1.05);
+      if (part === "mail" && t >= 1 && t < 1.55) goods(product, MACHINE + (t - 1) * 2, 0, 0.7); // the original goes on its way
       if (part === "dividend" && !i && t >= 1) goods(product, Math.min(5.3, MACHINE + (t - 1) * 2.4));
+      // The desk takes one and lets the next one by.
+      if (part === "repair" && i === 1 && t >= 1 && t < 2.8) goods(product, MACHINE + (t - 1) * 2.4);
     }
     if (part === "dividend") goods(F, 6.6);
     // One in, four out, each in the wrapping the crate came in.
@@ -276,7 +279,7 @@ export class Demo {
   }
 
   paintBar(g, X, Y, unit, line) {
-    const from = this.part === "dividend" ? 8.1 : 5.4;
+    const from = 8.1;
     const wide = WIDE - 0.9 - from;
     g.fillStyle = INK;
     g.font = `800 ${1.05 * unit}px "Helvetica Neue", Helvetica, Arial, sans-serif`;

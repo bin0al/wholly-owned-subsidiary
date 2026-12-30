@@ -64,7 +64,7 @@ const outlineMaterial = new THREE.ShaderMaterial({
       vec4 out1 = projectionMatrix * modelViewMatrix * instanceMatrix * vec4( position + smooth3 * 0.05, 1.0 );
       vec2 way = ( out1.xy / out1.w - at.xy / at.w ) * vec2( aspect, 1.0 );
       float far = length( way );
-      if ( far > 0.00001 ) at.xy += way / far * vec2( 1.0 / aspect, 1.0 ) * width * 2.0 * at.w;
+      if ( far > 0.00001 ) at.xy += way / far * vec2( 1.0 / aspect, 1.0 ) * min( width * 2.0, far * 0.8 ) * at.w; // a tiny thing gets a hairline, not a blot
       gl_Position = at;
     }`,
   fragmentShader: `void main() { gl_FragColor = vec4( 0.0116, 0.0103, 0.0137, 1.0 ); }`,

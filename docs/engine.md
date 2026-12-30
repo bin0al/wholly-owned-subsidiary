@@ -36,3 +36,5 @@ Add one line each time something behaves differently than expected: what happene
 - Bots stop the clock while they try out machines. `play busy` leaves those frames out, or a level-up looks like a stall of a second.
 - Checkpoints only build forward from a new game, so `play goto` reloads the page first.
 - On Windows, a script outside the repository has to import the game by `file:///` address.
+- Outlines are pushed out by a fixed number of pixels on the screen, so anything only a few pixels wide turned solid black. The shader now also limits them to the size of the thing itself.
+- Bots reach a checkpoint with a random factory, and a real run gets there with one that has survived. The last fights are several times deadlier from `play goto` than in whole runs, so tune them on whole runs.

@@ -19,7 +19,7 @@ export const CREATURES = {
 
   // Places, not animals. `bulk` means it moves you, not the other way round.
   root: { name: "Root", home: 3, r: 0.5, hp: 150, speed: 2.7, damage: 7, edible: [3, 4], pack: ["F", "F", "F", "F"], ai: "root" },
-  molehill: { name: "Molehill", home: 3, r: 0.95, hp: 500, speed: 5.6, damage: 12, edible: [3, 6], pack: ["P", "F", "P", "S"], ai: "burrow" },
+  molehill: { name: "Molehill", home: 3, r: 0.95, hp: 500, speed: 5.6, damage: 10, edible: [3, 6], pack: ["P", "F", "P", "S"], ai: "burrow" },
   hill: { name: "Hill", home: 3, r: 3.1, hp: 4200, speed: 2.1, damage: 22, edible: [3, 7], pack: ["F", "P", "F", "S"], crates: 6, ai: "hill", bulk: true },
   river: { name: "River", home: 3, r: 2.3, hp: 1100, speed: 3.3, damage: 7, edible: [3, 7], pack: ["S", "S", "P", "S"], ai: "river", bulk: true },
 };
@@ -50,7 +50,7 @@ export const WAVES = {
     2: [["boar", 2.6, 30, 9], ["bear", 5, 18, 5], ["storm", 6, 5], ["root", 0.6, 24], ["hill", 6, 2]],
     3: [["stag", 3, 28, 8], ["storm", 7, 4], ["root", 0.7, 22], ["molehill", 2.2, 6], ["hill", 7, 3]],
     4: [["stag", 4, 21, 8], ["bear", 6, 15, 5], ["storm", 8, 4], ["root", 1.4, 14], ["molehill", 1, 16], ["hill", 6, 4]],
-    5: [["boar", 5, 27, 9], ["storm", 8, 4], ["root", 2, 10], ["molehill", 0.65, 26], ["hill", 5, 5]],
+    5: [["boar", 5, 27, 9], ["storm", 8, 4], ["root", 2, 10], ["molehill", 0.8, 20], ["hill", 5, 5]],
     6: [["bear", 6, 15, 5], ["storm", 8, 4], ["root", 2, 10], ["molehill", 1.4, 14], ["hill", 3, 9]],
     7: [["boar", 5, 27, 9], ["storm", 8, 4], ["root", 2.4, 10], ["molehill", 2.4, 10], ["hill", 6, 5]],
   },

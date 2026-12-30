@@ -2,7 +2,7 @@
 // and the bots all drive it through press, release, steer and tick.
 import { CREATURES } from "../data/creatures.js";
 import { CARD_PARTS, CORES, LAYERS, PARTS } from "../data/parts.js";
-import { CRATE, DOCK, FOLD_SCALE, FOLD_TICKS, GRID, GROWTH, HULL, IMPATIENCE, LEVELS, MOWN_GROWTH, POST, ROOTS, SCORES, SHOT, TICK } from "../data/tuning.js";
+import { CRATE, DOCK, FOLD_SCALE, FOLD_TICKS, GRID, GROWTH, HULL, IMPATIENCE, LEVELS, MEND, MOWN_GROWTH, POST, ROOTS, SCORES, SHOT, TICK } from "../data/tuning.js";
 import { createRng } from "./rng.js";
 import { Ground, BARE, GRASS, FLOWER, BUSH, FENCE, ROOT, WATER } from "./ground.js";
 import { Factory, createDef, ration, at, survey } from "./factory.js";
@@ -35,6 +35,7 @@ export class Game {
     this.level = 1;
     this.growth = 0;
     this.levelled = 0; // when this level began, in ticks at the wheel
+    this.glue = MEND.saved; // how much of the hull could be mended right now
     this.hp = HULL.hp;
     this.held = new Set();
     this.stick = { x: 0, y: 0 };
@@ -263,14 +264,20 @@ export class Game {
     this.openFactory(part);
   }
 
+  // Seconds at the wheel since this level began.
+  get since() {
+    return (this.stats.ticks - this.levelled) / 60;
+  }
+
   // 1 at first, and rising once a level has gone on too long.
   get impatience() {
-    const late = (this.stats.ticks - this.levelled) / 60 - IMPATIENCE.after;
-    return 1 + Math.max(0, late) / IMPATIENCE.double;
+    return 1 + Math.max(0, this.since - IMPATIENCE.after) / IMPATIENCE.double;
   }
 
   grow(amount) {
-    this.growth += amount * this.impatience;
+    const { slow, warm } = IMPATIENCE;
+    const early = this.tier === 1 ? 1 : Math.min(1, slow + ((1 - slow) * this.since) / warm);
+    this.growth += amount * this.impatience * early;
   }
 
   levelUp() {
@@ -431,9 +438,10 @@ export class Game {
   cashIn(kind, product) {
     const value = product.price;
     if (kind === "repair") {
-      if (this.hp >= HULL.hp) return false;
-      const mended = Math.min(HULL.hp - this.hp, this.worth(kind, value));
+      if (this.hp >= HULL.hp || this.glue <= 0) return false;
+      const mended = Math.min(HULL.hp - this.hp, this.worth(kind, value), this.glue);
       this.hp += mended;
+      this.glue -= mended;
       this.emit("mend", { amount: mended });
       return true;
     }
@@ -610,6 +618,7 @@ export class Game {
     if (this.mode !== "drive") return;
     this.tick++;
     this.stats.ticks++;
+    this.glue = Math.min(MEND.saved, this.glue + MEND.most * TICK);
     this.drive();
     this.mow();
     this.gather();

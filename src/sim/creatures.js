@@ -1,7 +1,7 @@
 // What nature does about you. Creatures never change their numbers; when you've
 // outgrown one, it stops hunting and starts running.
 import { CREATURES, WAVES } from "../data/creatures.js";
-import { FOLD_SCALE, HILL, HULL, LEVELS, TICK } from "../data/tuning.js";
+import { FOLD_SCALE, HILL, HULL, LEVELS, TICK, VOLLEY } from "../data/tuning.js";
 import { BARE, WATER } from "./ground.js";
 
 const rank = ([tier, level]) => tier * (LEVELS + 1) + level;
@@ -260,23 +260,29 @@ const AI = {
     if (hunted) lead(game, creature, dx, dy, far, pace);
     else if (far > 3) walk(creature, dx, dy, creature.kind.speed * pace);
     if (creature.t > 0 || far > (hunted ? 20 : 14)) return;
-    creature.t = hunted ? 2.6 : 2.1;
+    creature.t = hunted ? VOLLEY.every : 2.1;
     if (hunted) game.damage(creature, creature.full * 0.07, true); // it rains itself out in the end
     if (creature.state === "sunk") return;
     const { player } = game;
-    for (let i = 0; i < (hunted ? 2 : 3); i++) {
-      const lead = i * 0.55;
+    // Where each bolt lands, as [seconds ahead of you, distance to your side]. When it's the one being
+    // hunted, there are more of them with every bite, and they start to hem you in.
+    const eaten = creature.kind.helpings - (creature.left ?? creature.kind.helpings);
+    const spots = hunted ? VOLLEY.spots.slice(0, VOLLEY.bolts + eaten) : [[0, 0], [0.55, 0], [1.1, 0]];
+    const flip = game.rng.next() < 0.5 ? 1 : -1;
+    spots.forEach(([lead, side], i) => {
+      const loose = hunted ? 0.5 : 1.4 * i;
+      const t = (hunted ? VOLLEY.warning : 1) + i * (hunted ? 0.1 : 0.16);
       game.bolts.push({
-        x: player.x + Math.cos(player.a) * player.v * lead + game.rng.range(-1.4, 1.4) * i,
-        y: player.y + Math.sin(player.a) * player.v * lead + game.rng.range(-1.4, 1.4) * i,
+        x: player.x + Math.cos(player.a) * player.v * lead - Math.sin(player.a) * side * flip + game.rng.range(-loose, loose),
+        y: player.y + Math.sin(player.a) * player.v * lead + Math.cos(player.a) * side * flip + game.rng.range(-loose, loose),
         r: 1.7,
-        t: 1 + i * 0.16,
-        whole: 1 + i * 0.16,
-        damage: creature.kind.damage,
+        t,
+        whole: t,
+        damage: hunted ? VOLLEY.damage : creature.kind.damage,
         fromX: creature.x,
         fromY: creature.y,
       });
-    }
+    });
   },
 };
 

@@ -227,7 +227,7 @@ export const parts = {
   // A letter box, with a letter in it.
   mail: body(paper, piece(box(0.5, 0.1, 0.66), hull, { at: [-0.08, 0.58, 0] }), piece(box(0.12, 0.03, 0.5), black, { at: [0.02, 0.635, 0] }), piece(box(0.1, 0.24, 0.38), paper, { at: [0.02, 0.7, 0] })),
   bundle: body(carton, piece(box(0.44, 0.05, 0.44), boardDark, { at: [-0.06, 0.57, 0] }), ...[-1, 1].flatMap((s) => [piece(box(0.44, 0.03, 0.2), board, { at: [-0.06, 0.62, s * 0.31], turn: [s * 0.5, 0, 0] })])),
-  repair: () => shape([piece(box(0.92, 0.42, 0.92), hull, { at: [0, 0.21, 0] }), piece(box(0.6, 0.08, 0.2), paper, { at: [0, 0.45, 0] }), piece(box(0.2, 0.08, 0.6), paper, { at: [0, 0.45, 0] })]),
+  repair: body(hull, piece(box(0.54, 0.06, 0.18), paper, { at: [-0.06, 0.56, 0] }), piece(box(0.18, 0.06, 0.54), paper, { at: [-0.06, 0.56, 0] })),
   dividend: body(black, piece(box(0.6, 0.06, 0.6), 0x44414b, { at: [-0.06, 0.56, 0] }), piece(tube(0.2, 0.2, 0.12, 12), 0xffffff, { at: [-0.06, 0.6, 0] }), piece(box(0.05, 0.14, 0.24), black, { at: [-0.06, 0.62, 0] })),
   sub: () => shape([
     piece(box(0.98, 0.08, 0.98), hullDark, { at: [0, 0.04, 0] }),
@@ -257,6 +257,7 @@ function priceTag() {
   ]);
 }
 
+const binBag = 0x4a4653; // what the shareholders will never see
 export const effects = {
   bit: () => shape([piece(box(1, 1, 1), 0xffffff, { accent: A })]),
   puff: () => shape([piece(ball(1), 0xffffff, { accent: A })]),
@@ -265,6 +266,7 @@ export const effects = {
   flame: () => shape([piece(cone(0.3, 1, 5), 0xffffff, { at: [0, 0.5, 0], accent: A })]),
   ice: () => shape([piece(box(2, 1.9, 2), 0xffffff, { at: [0, 0.95, 0], accent: A })]),
   stall: () => shape([piece(box(1.1, 0.42, 0.8), carton, { at: [0, 0.21, 0] }), piece(box(1.2, 0.06, 0.95), board, { at: [0, 0.45, 0] }), ...[-1, 1].flatMap((x) => [-1, 1].map((z) => piece(box(0.07, 1.1, 0.07), black, { at: [x * 0.52, 0.55, z * 0.42] }))), ...awning(1.12, 1.3)]),
+  bag: () => shape([piece(ball(0.5, 1), binBag, { at: [0, 0.4, 0], size: [1, 0.8, 1] }), piece(cone(0.17, 0.24, 6), binBag, { at: [0, 0.84, 0] }), piece(cone(0.2, 0.2, 6), binBag, { at: [0, 1.02, 0], turn: [Math.PI, 0, 0] }), piece(box(0.17, 0.07, 0.17), paper, { at: [0, 0.92, 0] })]),
   bolt: () => shape([[0, 0, 0.5], [0.35, 1, -0.6], [0.05, 2, 0.6], [0.4, 3, -0.6], [0.05, 4, 0.5], [0.3, 5, -0.4]].map(([x, y, lean]) => piece(box(0.22, 1.15, 0.22), 0xffffff, { at: [x, y + 0.5, 0], turn: [0, 0, lean], accent: A }))),
 };
 

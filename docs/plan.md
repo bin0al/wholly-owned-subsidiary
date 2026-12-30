@@ -48,7 +48,7 @@ Good to know:
 - `play goto NAME` starts a fresh game and jumps ahead. First class: `bench` (every machine in the tray), `wasps`, `goose`, `fold`. Second: `county`, `cards` (the three machines that need crates), `storm`, `weather` (the storm as the last fight of its class), `merger` (the second fold). Third: `region`, `river` (beside it), `hill`, `finale` (at the wet end of the river).
 - `play drive FRAMES` lets a bot play on, and after `start --pad` it only has the gamepad.
 - `play busy [PLACE...]` finds the most crowded eight seconds after each checkpoint and times every frame of them at 1920x1080.
-- `play sim` prints win rates for each machine when taken and when passed up, and how far chance alone could move the gap. With fewer than 400 runs that's more than 12 points for most machines. `--always PART` and `--never PART` fix the choice instead; give those at least 200 runs each, or chance swamps the difference.
+- `play sim` prints win rates for each machine when taken and when passed up, and how far chance alone could move the gap. With fewer than about 150 runs that's 12 points for most machines. `--always PART` and `--never PART` fix the choice instead; give those at least 200 runs each, or chance swamps the difference.
 - `blind-playtester` can only send its report if its guard lets `SubagentHandback` through. If the report never arrives, give a different kind of agent the same brief.
 
 ## Next

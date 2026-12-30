@@ -22,7 +22,6 @@ export function createDef(id, name, tier) {
 
 // Which sides a cell can send things out of.
 export function exits(cell) {
-  if (PARTS[cell.part].sink || cell.part === "mail") return [];
   if (cell.part === "split") return [(cell.d + 3) % 4, cell.d, (cell.d + 1) % 4];
   if (cell.part === "bridge") return [0, 1, 2, 3];
   if (cell.part === "sub") return [1, 2, 3].map((side) => (side + cell.d) % 4);
@@ -33,7 +32,7 @@ export function takesFrom(cell, side) {
   if (cell.part === "bridge") return true;
   if (cell.part === "sub") return side === cell.d;
   if (cell.part === "split") return side === opposite(cell.d);
-  return side !== cell.d || Boolean(PARTS[cell.part].sink);
+  return side !== cell.d;
 }
 
 export class Factory {
@@ -72,7 +71,7 @@ export class Factory {
         turn: 0,
         worked: 0,
         feeds: [], // the sides something arrives from
-        open: false, // an unboxing room with a crate on the table
+        open: false, // an unboxing room with a crate on the table, or a copy already in the post
         nested: null, // a subsidiary's own factory
       };
       if (plan.part === "bridge") cell.slots.push(emptySlot());
@@ -194,15 +193,17 @@ export class Factory {
         if (slot.item) slot.t = part.time - part.unbox;
         else cell.open = false;
       } else if (part.mail) {
-        if (env.mail(cell.d, slot.item)) {
-          slot.item = null;
-          cell.worked = 10;
-        }
-      } else if (part.sink) {
-        if (env.sink(part.sink, slot.item)) {
-          slot.item = null;
-          cell.worked = 10;
-        }
+        // Posts a copy of every second thing. With nowhere to pass things on to, it posts the things themselves.
+        const on = this.leads(cell, cell.d);
+        if (!(on && cell.turn) && !cell.open && env.mail(cell.d, slot.item)) [cell.open, cell.worked] = [true, 10];
+        const gone = on ? this.send(cell, cell.d, slot.item, env) : cell.open;
+        if (gone) [slot.item, cell.turn, cell.open, cell.wait] = [null, on && cell.open ? 1 : 0, false, 0];
+        else if (on && ++cell.wait >= part.patience && env.mail(cell.d, slot.item)) [slot.item, cell.turn, cell.open, cell.wait, cell.worked] = [null, 0, false, 0, 10];
+      } else if (part.share) {
+        // Every second thing is for the desk. The rest moves on, and so does the desk's while there's nothing to mend.
+        const kept = !cell.turn && env.sink(part.share, slot.item);
+        if (!kept && this.send(cell, cell.d, slot.item, env)) [slot.item, cell.turn] = [null, 0];
+        else if (kept || env.sink(part.share, slot.item)) [slot.item, cell.turn, cell.worked] = [null, 1, 10];
       } else if (part.cut) {
         // What moves, moves on. What doesn't belongs to the shareholders.
         if (this.send(cell, cell.d, slot.item, env)) slot.item = null;

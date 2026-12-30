@@ -46,13 +46,14 @@ export class View {
     this.machine = {};
     for (const [name, make] of Object.entries(machine)) this.machine[name] = new Swarm(this.scene, make(), 40);
     this.effects = {};
-    const most = { bit: 1400, puff: 200, ring: 160, disc: 260, flame: 420, ice: 90, bolt: 12, stall: 40 };
-    for (const [name, make] of Object.entries(effects)) this.effects[name] = new Swarm(this.scene, make(), most[name], { outlined: ["ice", "bolt", "stall"].includes(name), shadow: ["puff", "stall"].includes(name) });
+    const most = { bit: 1400, puff: 200, ring: 160, disc: 260, flame: 420, ice: 90, bolt: 12, stall: 40, bag: 80 };
+    for (const [name, make] of Object.entries(effects)) this.effects[name] = new Swarm(this.scene, make(), most[name], { outlined: ["ice", "bolt", "stall", "bag"].includes(name), shadow: ["puff", "stall", "bag"].includes(name) });
 
     this.bits = []; // loose scraps
     this.rings = [];
     this.samples = []; // what a trial run would have fired
     this.trash = []; // swallowed, and nowhere to put it
+    this.binned = 0; // how much of that so far
     this.settling = false;
     this.sunk = 0; // how far down the weather has come
     this.aside = 0; // how far flying things have made way for the factory
@@ -202,6 +203,7 @@ export class View {
     // Nothing comes between you and the factory while you're working on it.
     this.aside += ((game.mode === "build" ? 1 : 0) - this.aside) * 0.2;
     this.moveBarrels();
+    this.factory.hold(this.looked);
     if (game.mode === "drive" && game.tick % 7 === 0) this.smoke();
   }
 
@@ -214,6 +216,12 @@ export class View {
   get opened() {
     const { builder } = this.game;
     return builder.trail.reduce((factory, index) => factory?.cells[index]?.nested, this.shown);
+  }
+
+  // The subsidiary under the cursor.
+  get looked() {
+    const { builder, mode } = this.game;
+    return mode === "build" ? this.opened?.cells[at(builder.x, builder.y)]?.nested : null;
   }
 
   // Barrels come and go with the lines that lead to them, while you watch.
@@ -266,9 +274,10 @@ export class View {
     }
   }
 
-  // Goods with no room on the line go over the side, beside the chute they came in by.
+  // Goods with no room on the line go over the side in bin bags, beside the chute they came in by.
+  // In their own colours they looked like something you were firing.
   dump(product) {
-    if (this.trash.length > 70) this.trash.shift();
+    if (++this.binned % 3) return; // three to a bag
     const { player, half } = this.game;
     const lane = CORES[product.kind].chute - 2 || (this.chance() < 0.5 ? -1 : 1);
     const side = Math.sign(lane);
@@ -279,14 +288,13 @@ export class View {
     const push = side * (2 + this.chance() * 2);
     const back = -1 - this.chance() * 2;
     this.trash.push({
-      product,
       x: player.x + cos * ahead - sin * out,
       y: player.y + sin * ahead + cos * out,
       h: TRAY * half + 0.2,
       vx: cos * back - sin * push,
       vy: sin * back + cos * push,
       vh: 4 + this.chance() * 2,
-      t: 5,
+      t: 2.6,
       spin: this.chance() * 6,
       turn: 0.12,
     });
@@ -568,7 +576,7 @@ export class View {
     const matrix = this.editPose();
     const { cell, hand } = builder;
     const lift = cell ? (cell.part === "belt" ? 0.12 : 0.72) : 0.05;
-    factory.drawCursor(matrix, builder.x, builder.y, lift, INK.paper);
+    factory.drawCursor(matrix, builder.x, builder.y, lift, INK.paper, this.looked);
     const held = hand !== "belt" || !cell;
     if (held && builder.fits(hand) && !builder.drag && !(cell && hand.startsWith("sub"))) factory.drawGhost(matrix, hand, builder.x, builder.y, builder.shaped(hand).d, lift + 0.12 + Math.sin(this.time * 5) * 0.05);
   }
@@ -678,7 +686,7 @@ export class View {
       if (good.t < 5 && Math.sin(good.t * 14) > 0.3) continue;
       this.factory.drawProduct(good.product, world, good.x, 0.06 + hop, good.y, this.time + good.id, good.crumb ? 0.22 : good.product.type === "crate" ? 0.72 : 0.5, 0);
     }
-    for (const junk of this.trash) this.factory.drawProduct(junk.product, world, junk.x, junk.h, junk.y, junk.spin, 0.42 * Math.min(1, junk.t * 1.5), 0);
+    for (const junk of this.trash) fx.bag.add(pose(junk.x, junk.h, junk.y, junk.spin, 0.45 * Math.min(1, junk.t * 1.5)));
     for (const shot of game.shots) {
       const small = shot.product.type === "crate" || shot.product.mass > 3 ? 1.02 : 0.68;
       const heading = Math.atan2(shot.dy, shot.dx);
