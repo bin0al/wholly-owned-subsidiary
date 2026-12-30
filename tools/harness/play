@@ -1,0 +1,245 @@
+#!/usr/bin/env node
+// Lets an agent play the game. See the game-playtest skill for the contract.
+//   play start [--seed N] [--pad]      play do STEP...      play stop
+//   play state      play goto NAME     play sim --bot NAME --runs N [--seed N]
+// Set PLAY_SESSION to a name to keep two sessions apart.
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const self = fileURLToPath(import.meta.url);
+const root = join(dirname(self), "..", "..");
+const folder = join(root, "playtest");
+const shots = join(folder, "shots");
+const name = (process.env.PLAY_SESSION || "main").replace(/[^a-z0-9-]/gi, "");
+const sessionFile = join(folder, `session-${name}.json`);
+const logFile = join(folder, `session-${name}.log`);
+const [command, ...args] = process.argv.slice(2);
+const flag = (key, fallback) => (args.includes(`--${key}`) ? args[args.indexOf(`--${key}`) + 1] : fallback);
+
+const KEYS = { up: "KeyW", down: "KeyS", left: "KeyA", right: "KeyD", place: "Space", remove: "KeyX", rotate: "KeyR", next: "KeyE", prev: "KeyQ", factory: "Tab", back: "Escape" };
+const MOUSE = { click: "left", rightclick: "right" };
+const PAD = { up: 12, down: 13, left: 14, right: 15, place: 0, back: 1, remove: 2, factory: 3, prev: 4, next: 5, rotate: 7 };
+
+const fail = (message) => {
+  console.error(message);
+  process.exit(1);
+};
+
+const commands = {
+  async start() {
+    mkdirSync(shots, { recursive: true });
+    if (existsSync(sessionFile)) await commands.stop(true);
+    const log = openSync(logFile, "w");
+    const options = ["--seed", flag("seed", "1"), ...(args.includes("--pad") ? ["--pad"] : [])];
+    const child = spawn(process.execPath, [self, "serve", ...options], { detached: true, stdio: ["ignore", log, log], windowsHide: true, cwd: root });
+    let ended = false;
+    child.on("exit", () => (ended = true));
+    child.unref();
+    for (let i = 0; i < 300 && !existsSync(sessionFile) && !ended; i++) await new Promise((done) => setTimeout(done, 100));
+    closeSync(log);
+    if (!existsSync(sessionFile)) fail(`The game didn't start.\n${readFileSync(logFile, "utf8")}`);
+    console.log("ready");
+  },
+  async do() {
+    if (!args.length) fail("Give at least one step, such as right:30 or shot");
+    print(await ask("do", args));
+  },
+  state: async () => print(await ask("state")),
+  goto: async () => print(await ask("goto", args)),
+  async stop(quiet) {
+    try {
+      await ask("stop", [], true);
+    } catch {}
+    rmSync(sessionFile, { force: true });
+    if (quiet !== true) console.log("stopped");
+  },
+  async sim() {
+    const { Game } = await import("../../src/sim/game.js");
+    const { playRun } = await import("../../src/sim/bots.js");
+    const runs = Number(flag("runs", 10));
+    const first = Number(flag("seed", 1));
+    const results = [];
+    for (let i = 0; i < runs; i++) results.push(playRun(Game, first + i, flag("bot", "mower")));
+    console.log(JSON.stringify(measure(results), null, 2));
+  },
+  serve,
+};
+
+function print({ lines }) {
+  if (lines.length) console.log(lines.join("\n"));
+}
+
+async function ask(what, steps = [], quiet = false) {
+  if (!existsSync(sessionFile)) {
+    if (quiet) return { lines: [] };
+    fail("No game is running. Use: play start");
+  }
+  const { port } = JSON.parse(readFileSync(sessionFile, "utf8"));
+  let reply;
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/`, { method: "POST", body: JSON.stringify({ what, steps }), signal: AbortSignal.timeout(110_000) });
+    reply = await response.json();
+  } catch (error) {
+    if (quiet) return { lines: [] };
+    fail(`The game stopped answering: ${error.message}\n${readFileSync(logFile, "utf8").slice(-2000)}`);
+  }
+  if (reply.error) {
+    print(reply);
+    fail(reply.error);
+  }
+  return reply;
+}
+
+// The background half: one browser, one page, one command at a time.
+async function serve() {
+  const { chromium } = await import("playwright-core");
+  const site = spawn(process.execPath, [join(root, "tools", "serve.mjs"), String(20000 + Math.floor(Math.random() * 30000))], { stdio: ["ignore", "pipe", "inherit"], windowsHide: true });
+  const address = await new Promise((done, stop) => {
+    site.stdout.on("data", (data) => done(String(data).trim()));
+    site.on("exit", () => stop(new Error("The web server didn't start")));
+  });
+  const launch = { headless: true, args: ["--ignore-gpu-blocklist", "--enable-gpu", "--use-angle=d3d11"] };
+  if (process.platform !== "win32") launch.args = ["--ignore-gpu-blocklist"];
+  let browser;
+  for (const channel of ["chrome", "msedge", undefined]) {
+    try {
+      browser = await chromium.launch({ ...launch, channel });
+      break;
+    } catch (error) {
+      if (channel === undefined) throw error;
+    }
+  }
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(`Error in the game: ${error.stack || error.message}`));
+  page.on("console", (message) => message.type() === "error" && errors.push(`Logged by the game: ${message.text()}`));
+  page.on("requestfailed", (request) => errors.push(`Couldn't load ${request.url()}`));
+  page.on("response", (response) => response.status() >= 400 && errors.push(`${response.status()} for ${response.url()}`));
+
+  const usesPad = args.includes("--pad");
+  if (usesPad)
+    await page.addInitScript(() => {
+      window.fakePad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+      navigator.getGamepads = () => [window.fakePad];
+    });
+  const quit = async (code) => {
+    rmSync(sessionFile, { force: true });
+    await browser.close().catch(() => {});
+    site.kill();
+    process.exit(code);
+  };
+  await page.goto(`${address}?harness&seed=${flag("seed", "1")}`);
+  try {
+    await page.waitForFunction(() => window.harnessReady, null, { timeout: 25_000 });
+  } catch {
+    console.error(errors.join("\n") || "The page never became ready.");
+    return quit(1);
+  }
+
+  let mouse = { x: 800, y: 450 };
+  const run = async (ticks) => {
+    for (let left = ticks; left > 0; left -= 300) await page.evaluate((n) => window.harness.step(n), Math.min(300, left));
+  };
+  const hold = async (actions, down) => {
+    for (const action of actions) {
+      if (MOUSE[action]) await page.mouse[down ? "down" : "up"]({ button: MOUSE[action] });
+      else if (usesPad) await page.evaluate(([button, pressed]) => (window.fakePad.buttons[button].pressed = pressed), [PAD[action], down]);
+      else await page.keyboard[down ? "down" : "up"](KEYS[action]);
+    }
+  };
+  const shoot = async () => {
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => (window.harness.draw(), requestAnimationFrame(done)))));
+    const taken = readdirSync(shots).map((file) => parseInt(file, 10)).filter(Number.isFinite);
+    const file = join(shots, `${String(Math.max(0, ...taken) + 1).padStart(4, "0")}.png`);
+    await page.screenshot({ path: file });
+    return file;
+  };
+  const step = async (text, lines) => {
+    if (text === "shot") return lines.push(await shoot());
+    const aim = text.match(/^aim@([\d.]+),([\d.]+)$/);
+    if (aim) {
+      mouse = { x: Number(aim[1]) * 1600, y: Number(aim[2]) * 900 };
+      await page.mouse.move(mouse.x, mouse.y);
+      return run(1);
+    }
+    const match = text.match(/^([a-z+]+):(\d+)$/);
+    if (!match) throw new Error(`Can't read the step "${text}". Try right:30, aim@0.5,0.5, wait:60 or shot`);
+    const actions = match[1].split("+").filter((action) => action !== "wait");
+    for (const action of actions) if (!KEYS[action] && !MOUSE[action]) throw new Error(`No action "${action}". There are: ${[...Object.keys(KEYS), ...Object.keys(MOUSE), "wait"].join(", ")}`);
+    await hold(actions, true);
+    await run(Math.max(1, Number(match[2])));
+    await hold(actions, false);
+    if (usesPad) await run(1);
+  };
+  const handle = async ({ what, steps }) => {
+    const lines = [];
+    let error;
+    try {
+      if (what === "do")
+        for (const text of steps) {
+          await step(text, lines);
+          if (errors.length) break;
+        }
+      else if (what === "goto") await page.evaluate((place) => window.harness.goto(place), steps[0]);
+      else if (what === "state") lines.push(JSON.stringify({ ...(await page.evaluate(() => window.harness.state())), errors }, null, 1));
+    } catch (problem) {
+      error = problem.message;
+    }
+    if (errors.length) error = [error, ...errors.splice(0)].filter(Boolean).join("\n");
+    return { lines, error };
+  };
+
+  let idle = setTimeout(() => quit(0), 30 * 60_000);
+  let queue = Promise.resolve();
+  const server = createServer((request, response) => {
+    let body = "";
+    request.on("data", (part) => (body += part));
+    request.on("end", () => {
+      queue = queue.then(async () => {
+        idle.refresh();
+        const message = JSON.parse(body);
+        if (message.what === "stop") {
+          response.end(JSON.stringify({ lines: [] }));
+          return quit(0);
+        }
+        response.end(JSON.stringify(await handle(message)));
+      });
+    });
+  });
+  server.listen(0, "127.0.0.1", () => writeFileSync(sessionFile, JSON.stringify({ port: server.address().port, pid: process.pid })));
+}
+
+function measure(results) {
+  const middle = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+  const won = results.filter(({ game }) => game.mode === "won");
+  const reached = {};
+  const parts = {};
+  const killers = {};
+  for (const { game, levels } of results) {
+    for (const [level, seconds] of levels) (reached[level] ??= []).push(seconds);
+    for (const part of new Set(game.stats.picks)) {
+      parts[part] ??= { runs: 0, wins: 0 };
+      parts[part].runs++;
+      if (game.mode === "won") parts[part].wins++;
+    }
+    if (game.mode === "dead") killers[game.killer] = (killers[game.killer] || 0) + 1;
+  }
+  return {
+    runs: results.length,
+    winRate: won.length / results.length,
+    unfinished: results.filter(({ game }) => !["won", "dead"].includes(game.mode)).length,
+    medianSeconds: middle(results.map(({ game }) => Math.round(game.stats.ticks / 60))),
+    medianShots: middle(results.map(({ game }) => game.stats.shots)),
+    medianWasted: middle(results.map(({ game }) => +(game.stats.spilled / Math.max(1, game.stats.swallowed)).toFixed(2))),
+    medianBare: middle(results.map(({ game }) => +game.ground.bareShare().toFixed(2))),
+    killers,
+    secondsToReach: Object.fromEntries(Object.entries(reached).map(([level, times]) => [level, { runs: times.length, median: middle(times) }])),
+    winRateWithPart: Object.fromEntries(Object.entries(parts).sort().map(([part, { runs, wins }]) => [part, { runs, winRate: +(wins / runs).toFixed(2) }])),
+  };
+}
+
+if (!commands[command]) fail("Use one of: start, do, stop, state, goto, sim");
+await commands[command]();

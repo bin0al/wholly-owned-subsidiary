@@ -1,0 +1,111 @@
+// The land: a printed sheet glued to cardboard. Harvesting tears the print off.
+import * as THREE from "three";
+import { INK, Swarm, inkMaterial, pose, rgb } from "./ink.js";
+import { flora } from "./models.js";
+import { BUSH, FENCE, FLOWER, GRASS } from "../sim/ground.js";
+
+const GREENS = { 1: [0x2f8f55, 0x277a49, 0x38a05f], 2: [0x4b9a52, 0x2f8f55, 0x7aa84a] };
+
+export class Land {
+  constructor(scene) {
+    this.scene = scene;
+    this.uniforms = { uLand: { value: null }, uSize: { value: 1 }, uGreenA: { value: new THREE.Color() }, uGreenB: { value: new THREE.Color() }, uGreenC: { value: new THREE.Color() } };
+    const material = inkMaterial({
+      instanced: false,
+      extraUniforms: this.uniforms,
+      extraVertex: "varying vec2 vLand;",
+      extraFragment: `
+        varying vec2 vLand;
+        uniform sampler2D uLand;
+        uniform float uSize;
+        uniform vec3 uGreenA, uGreenB, uGreenC;
+        float h( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
+        float n( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( h( i ), h( i + vec2( 1, 0 ) ), f.x ), mix( h( i + vec2( 0, 1 ) ), h( i + vec2( 1, 1 ) ), f.x ), f.y ); }
+        //MAIN
+        float torn = ( n( vLand * 2.3 ) - 0.5 ) * 0.42 + ( n( vLand * 7.0 ) - 0.5 ) * 0.2;
+        float print = texture2D( uLand, vLand / uSize ).r + torn * 0.55;
+        float field = n( vLand * 0.16 );
+        vec3 green = field < 0.42 ? uGreenA : field < 0.6 ? uGreenB : uGreenC;
+        float flute = abs( fract( vLand.y * 1.5 + 0.02 * sin( vLand.x ) ) - 0.5 );
+        vec3 board = mix( vec3( ${rgb(INK.board).join()} ), vec3( ${rgb(INK.boardDark).join()} ), smoothstep( 0.36, 0.5, flute ) * 0.55 + n( vLand * 0.5 ) * 0.16 );
+        vec3 land = print > 0.56 ? green : print > 0.43 ? vec3( ${rgb(INK.paper).join()} ) : board;
+        diffuseColor.rgb = land;
+      `,
+    });
+    const compile = material.onBeforeCompile;
+    material.onBeforeCompile = (shader) => {
+      compile(shader);
+      shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvLand = position.xz;");
+    };
+    const plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0.5);
+    plane.setAttribute("color", new THREE.BufferAttribute(new Float32Array(12).fill(1), 3));
+    this.plane = plane;
+    this.mesh = new THREE.Mesh(plane, material);
+    this.mesh.receiveShadow = true;
+    this.mesh.frustumCulled = false;
+    scene.add(this.mesh);
+
+    const swaying = inkMaterial({ sway: true });
+    this.tufts = new Swarm(scene, flora.tuft(), 2600, { material: swaying, outlined: false, shadow: false });
+    this.flowers = new Swarm(scene, flora.flower(), 1400, { material: swaying, outlined: false });
+    this.bushes = new Swarm(scene, flora.bush(), 900, { outlined: true });
+    this.trees = new Swarm(scene, flora.tree(), 900, { outlined: true });
+    this.fences = new Swarm(scene, flora.fence(), 500, { outlined: false });
+  }
+
+  use(ground) {
+    this.ground = ground;
+    const n = ground.size;
+    this.pixels = new Uint8Array(n * n);
+    for (let i = 0; i < n * n; i++) this.pixels[i] = ground.cells[i] ? 255 : 0;
+    this.texture?.dispose();
+    this.texture = new THREE.DataTexture(this.pixels, n, n, THREE.RedFormat);
+    this.texture.magFilter = this.texture.minFilter = THREE.LinearFilter;
+    this.texture.unpackAlignment = 1;
+    this.texture.needsUpdate = true;
+    this.uniforms.uLand.value = this.texture;
+    this.uniforms.uSize.value = n;
+    GREENS[ground.tier].forEach((hex, i) => this.uniforms[`uGreen${"ABC"[i]}`].value.setHex(hex));
+    // Real positions in the plane, so the shader needn't undo a scale.
+    const position = this.plane.attributes.position;
+    for (let i = 0; i < 4; i++) position.setXYZ(i, position.getX(i) > 0 ? n : 0, 0, position.getZ(i) > 0 ? n : 0);
+    position.needsUpdate = true;
+    ground.dirty.length = 0;
+  }
+
+  draw(cx, cy, reachX, reachY) {
+    const { ground } = this;
+    if (ground.dirty.length) {
+      for (const index of ground.dirty) this.pixels[index] = ground.cells[index] ? 255 : 0;
+      ground.dirty.length = 0;
+      this.texture.needsUpdate = true;
+    }
+    const n = ground.size;
+    const [leafA, leafB, leafC] = GREENS[ground.tier];
+    const small = ground.tier > 1 ? 0.72 : 1;
+    for (let y = Math.max(0, Math.floor(cy - reachY)); y <= Math.min(n - 1, cy + reachY * 0.8); y++) {
+      for (let x = Math.max(0, Math.floor(cx - reachX)); x <= Math.min(n - 1, cx + reachX); x++) {
+        const type = ground.cells[y * n + x];
+        if (!type) continue;
+        const roll = (Math.imul(x * 73856093, 1) ^ Math.imul(y * 19349663, 1)) >>> 0;
+        const u = (roll % 997) / 997;
+        const v = (roll % 613) / 613;
+        const px = x + 0.2 + u * 0.6;
+        const py = y + 0.2 + v * 0.6;
+        const size = 0.8 + ((roll % 211) / 211) * 0.5;
+        if (type === GRASS) {
+          if (u < 0.42) this.tufts.add(pose(px, 0, py, u * 40, size * 1.15 * small), v < 0.5 ? leafB : leafC);
+        } else if (type === FLOWER) {
+          this.flowers.add(pose(px, 0, py, u * 6, size * 1.25 * small));
+          if (v < 0.4) this.tufts.add(pose(x + v, 0, y + u, v * 40, size * small), leafC);
+        } else if (type === BUSH) {
+          if (ground.tier === 1) this.bushes.add(pose(px, 0, py, u * 6, size * 1.05), v < 0.5 ? INK.lushDark : leafA);
+          else this.trees.add(pose(px, 0, py, u * 6, size * 1.0), v < 0.5 ? INK.lushDark : 0x2c7a52);
+        } else if (type === FENCE) {
+          const along = ground.get(x - 1, y) === FENCE || ground.get(x + 1, y) === FENCE;
+          this.fences.add(pose(x + 0.5, 0, y + 0.5, along ? 0 : Math.PI / 2, 1, ground.tier > 1 ? 0.35 : 1, 1));
+        }
+      }
+    }
+  }
+}

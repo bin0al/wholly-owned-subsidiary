@@ -1,0 +1,185 @@
+// The factory editor: a cursor, a part in hand, and a drag. Mouse, keyboard,
+// gamepad and bots all go through the same few commands.
+import { PARTS, FREE_PARTS } from "../data/parts.js";
+import { GRID } from "../data/tuning.js";
+import { at, DX, DY, opposite, exits, takesFrom, survey } from "./factory.js";
+
+export class Builder {
+  constructor(defs, topId, pool) {
+    this.defs = defs;
+    this.pool = pool; // spare parts: { fry: 1, "sub:1": 1 }
+    this.path = [topId]; // which factory we're looking at, outermost first
+    this.x = 2;
+    this.y = 2;
+    this.hand = "belt";
+    this.d = 2;
+    this.drag = null;
+    this.edits = 0;
+    this.refresh();
+  }
+
+  get def() {
+    return this.defs[this.path[this.path.length - 1]];
+  }
+
+  get cell() {
+    return this.def.cells[at(this.x, this.y)];
+  }
+
+  // Free parts first, then whatever's spare.
+  get tray() {
+    return [...FREE_PARTS, ...Object.keys(this.pool).filter((part) => this.pool[part] > 0).sort()];
+  }
+
+  count(part) {
+    return FREE_PARTS.includes(part) ? Infinity : this.pool[part] || 0;
+  }
+
+  hold(part) {
+    if (this.count(part)) this.hand = part;
+  }
+
+  cycle(step) {
+    const tray = this.tray;
+    this.hand = tray[(tray.indexOf(this.hand) + step + tray.length) % tray.length];
+  }
+
+  touch() {
+    this.def.version++;
+    this.edits++;
+    this.refresh();
+  }
+
+  refresh() {
+    this.report = survey(this.defs, this.path[this.path.length - 1]);
+  }
+
+  setCursor(x, y) {
+    x = Math.max(0, Math.min(GRID - 1, x));
+    y = Math.max(0, Math.min(GRID - 1, y));
+    while (this.x !== x || this.y !== y) {
+      const d = this.x !== x ? (x > this.x ? 1 : 3) : y > this.y ? 2 : 0;
+      this.move(d);
+    }
+  }
+
+  move(d) {
+    if (this.drag) this.lay(d);
+    const index = at(this.x + DX[d], this.y + DY[d]);
+    if (index < 0) return;
+    this.x += DX[d];
+    this.y += DY[d];
+    if (this.drag) {
+      this.drag.moved = true;
+      // Leave the end of the line pointing the way it was going.
+      if (!this.cell) this.put("belt", d);
+    }
+  }
+
+  // Dragging points the cell we're leaving toward the one we're entering.
+  lay(d) {
+    const cell = this.cell;
+    if (!cell) this.put("belt", d);
+    else if (!exits(cell).includes(d) && !PARTS[cell.part].sink) {
+      cell.d = d;
+      this.touch();
+    }
+    this.drag.moved = true;
+  }
+
+  press() {
+    const cell = this.cell;
+    this.drag = { moved: false, fresh: !cell };
+    if (this.hand === "belt") {
+      if (!cell) this.put("belt", this.guess());
+      return;
+    }
+    if (cell && samePart(cell, this.hand)) return;
+    if (cell && cell.part === "sub") return;
+    this.put(this.hand, cell && cell.part !== "bridge" ? cell.d : this.guess());
+    this.drag.fresh = true;
+  }
+
+  // A press that went nowhere: open a subsidiary, or turn what was already there.
+  release() {
+    const drag = this.drag;
+    this.drag = null;
+    if (!drag || drag.moved || drag.fresh || !this.cell) return;
+    if (this.cell.part === "sub") this.enter();
+    else this.rotate();
+  }
+
+  put(hand, d) {
+    const [part, sub] = hand.split(":");
+    if (!this.count(hand)) return false;
+    this.take();
+    if (!FREE_PARTS.includes(hand)) {
+      this.pool[hand]--;
+      if (!this.pool[hand] && this.hand === hand) this.hand = "belt";
+    }
+    this.def.cells[at(this.x, this.y)] = sub ? { part, d: 0, sub } : { part, d };
+    this.touch();
+    return true;
+  }
+
+  // Lifts whatever's under the cursor back into the tray.
+  take() {
+    const cell = this.cell;
+    if (!cell) return null;
+    const part = cell.part === "sub" ? `sub:${cell.sub}` : cell.part;
+    this.def.cells[at(this.x, this.y)] = null;
+    if (!FREE_PARTS.includes(part)) this.pool[part] = (this.pool[part] || 0) + 1;
+    return part;
+  }
+
+  remove() {
+    const part = this.take();
+    if (!part) return;
+    if (!FREE_PARTS.includes(part)) this.hand = part;
+    this.touch();
+  }
+
+  rotate() {
+    if (!this.cell || this.cell.part === "bridge" || PARTS[this.cell.part].sink) return;
+    this.cell.d = (this.cell.d + 1) % 4;
+    this.touch();
+  }
+
+  enter() {
+    if (this.cell?.part !== "sub") return false;
+    this.path.push(this.cell.sub);
+    this.back = { x: this.x, y: this.y };
+    this.x = 2;
+    this.y = 2;
+    this.refresh();
+    return true;
+  }
+
+  leave() {
+    if (this.path.length === 1) return false;
+    this.path.pop();
+    Object.assign(this, this.back || {});
+    this.refresh();
+    return true;
+  }
+
+  // The way a new part should face: along whatever already feeds this cell.
+  guess() {
+    for (const d of [2, 1, 3, 0]) {
+      const index = at(this.x - DX[d], this.y - DY[d]);
+      const feeder = index >= 0 && this.def.cells[index];
+      if (feeder && exits(feeder).includes(d)) return d;
+    }
+    for (const d of [2, 1, 3, 0]) {
+      const index = at(this.x + DX[d], this.y + DY[d]);
+      const next = index >= 0 && this.def.cells[index];
+      if (next && takesFrom(next, opposite(d))) return d;
+    }
+    return 2;
+  }
+}
+
+function samePart(cell, hand) {
+  const [part, sub] = hand.split(":");
+  return cell.part === part && cell.sub === sub;
+}

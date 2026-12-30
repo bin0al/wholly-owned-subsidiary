@@ -2,7 +2,7 @@
 
 You are a lawnmower with ambitions and a factory on its back.
 
-**Play it:** TODO
+**Play it:** https://bin0al.github.io/wholly-owned-subsidiary/
 
 | | Keyboard and mouse | Gamepad |
 | :- | :- | :- |

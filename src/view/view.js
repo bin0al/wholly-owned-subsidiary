@@ -1,0 +1,500 @@
+// Draws the game. Reads the rules, never changes them.
+import * as THREE from "three";
+import { LAYERS, CORES } from "../data/parts.js";
+import { CREATURES } from "../data/creatures.js";
+import { FOLD_SCALE, FOLD_TICKS, GRID } from "../data/tuning.js";
+import { isEdible, canSwallow } from "../sim/creatures.js";
+import { exits, at, DX, DY } from "../sim/factory.js";
+import { INK, Swarm, finishSwarms, inkMaterial, outline, pose, uniforms, within } from "./ink.js";
+import { NATURAL, creatures, effects, machine } from "./models.js";
+import { FactoryView } from "./factoryView.js";
+import { Land } from "./land.js";
+
+const FOV = 30;
+const PITCH = 0.98; // how far down the camera looks while driving
+const TRAY = 0.61; // height of the grid on a hull of size 1
+const CELL = 0.345; // one cell on a hull of size 1
+
+export class View {
+  constructor(canvas, game) {
+    this.canvas = canvas;
+    this.game = game;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(INK.paper);
+    this.camera = new THREE.PerspectiveCamera(FOV, 1, 1, 400);
+    this.sun = new THREE.DirectionalLight(0xffffff, Math.PI);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(this.sun.shadow.camera, { left: -27, right: 27, top: 27, bottom: -27, near: 1, far: 90 });
+    this.sun.shadow.bias = -0.0008;
+    this.sun.shadow.normalBias = 0.03;
+    this.scene.add(this.sun, this.sun.target);
+
+    this.land = new Land(this.scene);
+    this.factory = new FactoryView(this.scene);
+    this.creatures = {};
+    for (const [name, make] of Object.entries(creatures)) {
+      if (name === "storm") this.creatures[name] = new Swarm(this.scene, make(), 3, { material: inkMaterial({ screen: 0.52 }), outlined: false });
+      else this.creatures[name] = new Swarm(this.scene, make(), 80);
+    }
+    this.machine = {};
+    for (const [name, make] of Object.entries(machine)) this.machine[name] = new Swarm(this.scene, make(), 40);
+    this.effects = {};
+    const most = { bit: 1400, puff: 200, ring: 160, disc: 260, flame: 420, ice: 90, bolt: 12 };
+    for (const [name, make] of Object.entries(effects)) this.effects[name] = new Swarm(this.scene, make(), most[name], { outlined: name === "ice" || name === "bolt", shadow: name === "puff" });
+
+    this.bits = []; // loose scraps
+    this.rings = [];
+    this.recoil = new Map();
+    this.roll = 0;
+    this.time = 0;
+    this.shake = 0;
+    this.eye = new THREE.Vector3();
+    this.gaze = new THREE.Quaternion();
+    this.zoom = 1;
+    this.pointer = new THREE.Raycaster();
+    this.follow = { x: 0, y: 0 };
+    this.resize();
+    addEventListener("resize", () => this.resize());
+    this.snap();
+  }
+
+  resize() {
+    const width = innerWidth;
+    const height = innerHeight;
+    const ratio = Math.min(devicePixelRatio, 2);
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    uniforms.dot.value = Math.max(3, (height * ratio) / 210);
+    outline.aspect.value = width / height;
+  }
+
+  // The view's own chance, so drawing never changes a run.
+  chance() {
+    this.seed = (Math.imul(this.seed || 7, 1103515245) + 12345) & 0x7fffffff;
+    return this.seed / 0x7fffffff;
+  }
+
+  hullPose(into = new THREE.Matrix4()) {
+    const { player, half } = this.game;
+    const bump = Math.sin(this.roll * 3) * 0.015 * Math.min(1, player.v);
+    return pose(player.x, bump, player.y, player.a, half, half, half, into);
+  }
+
+  gridPose() {
+    return within(this.hullPose(), 0, TRAY, 0, 0, CELL, CELL, CELL, new THREE.Matrix4());
+  }
+
+  // The grid being edited, which may be a tile inside a tile.
+  editPose() {
+    const { builder, defs } = this.game;
+    let matrix = this.gridPose();
+    for (let i = 1; i < builder.path.length; i++) {
+      const index = defs[builder.path[i - 1]].cells.findIndex((cell) => cell?.sub === builder.path[i]);
+      const cell = defs[builder.path[i - 1]].cells[index];
+      if (!cell) break;
+      const middle = (GRID - 1) / 2;
+      matrix = within(matrix, middle - Math.floor(index / GRID), 0.105, (index % GRID) - middle, (cell.d * Math.PI) / 2, 0.84 / GRID, 0.84 / GRID, 0.84 / GRID, new THREE.Matrix4());
+    }
+    return matrix;
+  }
+
+  // Where the camera wants to be.
+  wish() {
+    const { game } = this;
+    const { player } = game;
+    const eye = new THREE.Vector3();
+    const gaze = new THREE.Quaternion();
+    const look = new THREE.Matrix4();
+    if (game.mode === "build") {
+      const grid = this.editPose();
+      const centre = new THREE.Vector3().setFromMatrixPosition(grid);
+      const ahead = new THREE.Vector3(1, 0, 0).transformDirection(grid);
+      const right = new THREE.Vector3(0, 0, 1).transformDirection(grid);
+      const cell = new THREE.Vector3().setFromMatrixScale(grid).x;
+      // Grid fills most of the height, and sits left of the paperwork.
+      const distance = (cell * 7.6) / (2 * Math.tan((FOV * Math.PI) / 360));
+      const target = centre.clone().addScaledVector(right, cell * Math.min(1.75, this.camera.aspect)).addScaledVector(ahead, cell * 0.25);
+      eye.copy(target).addScaledVector(ahead, -distance * 0.22);
+      eye.y += distance;
+      gaze.setFromRotationMatrix(look.lookAt(eye, target, ahead));
+      return { eye, gaze, near: distance };
+    }
+    let distance = (game.mode === "title" ? 13 : 42) * (1 + (game.scale - 1) * 0.55);
+    if (this.camera.aspect < 1.4) distance *= 1.4 / this.camera.aspect;
+    // The title label sits on the left, so the machine sits on the right.
+    const x = player.x + (game.mode === "title" ? -1.7 * Math.min(1.8, this.camera.aspect) * 0.55 : Math.cos(player.a) * player.v * 0.32);
+    const z = player.y + (game.mode === "title" ? -0.6 : Math.sin(player.a) * player.v * 0.32);
+    this.follow.x += (x - this.follow.x) * 0.08;
+    this.follow.y += (z - this.follow.y) * 0.08;
+    const target = new THREE.Vector3(this.follow.x, 0, this.follow.y);
+    eye.set(target.x, Math.sin(PITCH) * distance, target.z + Math.cos(PITCH) * distance);
+    gaze.setFromRotationMatrix(look.lookAt(eye, target, new THREE.Vector3(0, 0, -1)));
+    return { eye, gaze, near: distance };
+  }
+
+  snap() {
+    this.follow.x = this.game.player.x;
+    this.follow.y = this.game.player.y;
+    for (let i = 0; i < 90; i++) this.wish();
+    const { eye, gaze } = this.wish();
+    this.eye.copy(eye);
+    this.gaze.copy(gaze);
+  }
+
+  // One game tick of everything that's only for show.
+  advance(events) {
+    const { game } = this;
+    this.time += 1 / 60;
+    uniforms.time.value = this.time;
+    if (this.ground !== game.ground) {
+      this.ground = game.ground;
+      this.land.use(game.ground);
+      if (game.mode === "folding") {
+        // Start where we were, in the new, smaller world.
+        const { player } = game;
+        const old = { x: this.eye.x - this.follow.x, y: this.eye.y, z: this.eye.z - this.follow.y };
+        this.follow.x = player.x;
+        this.follow.y = player.y;
+        this.eye.set(player.x + old.x / FOLD_SCALE, old.y / FOLD_SCALE, player.y + old.z / FOLD_SCALE);
+        this.bits.length = this.rings.length = 0;
+      } else this.snap();
+    }
+    this.roll += game.player.v / 60;
+    for (const event of events) this.react(event);
+    const { eye, gaze } = this.wish();
+    const pace = game.mode === "folding" ? 0.022 : game.mode === "build" ? 0.13 : 0.11;
+    this.eye.lerp(eye, pace);
+    this.gaze.slerp(gaze, pace);
+    this.shake *= 0.86;
+    for (const bit of this.bits) {
+      bit.t -= 1 / 60;
+      bit.x += bit.vx / 60;
+      bit.y += bit.vy / 60;
+      bit.h += bit.vh / 60;
+      bit.vh -= (bit.g ?? 16) / 60;
+      if (bit.h < 0.05 && bit.vh < 0 && (bit.g ?? 16) > 0) {
+        bit.h = 0.05;
+        bit.vh *= -0.3;
+        bit.vx *= 0.7;
+        bit.vy *= 0.7;
+      }
+      bit.spin += bit.turn;
+    }
+    this.bits = this.bits.filter((bit) => bit.t > 0);
+    for (const ring of this.rings) ring.t -= 1 / 60;
+    this.rings = this.rings.filter((ring) => ring.t > 0);
+    for (const [key, value] of this.recoil) value > 1 ? this.recoil.set(key, value - 1) : this.recoil.delete(key);
+    if (game.mode === "drive" && game.tick % 7 === 0) this.smoke();
+  }
+
+  smoke() {
+    const { player, half } = this.game;
+    const back = -0.95 * half;
+    const side = -0.95 * half;
+    this.bits.push({ puff: true, x: player.x + Math.cos(player.a) * back - Math.sin(player.a) * side, y: player.y + Math.sin(player.a) * back + Math.cos(player.a) * side, h: 1.35 * half, vx: 0.3, vy: -0.2, vh: 1.7, g: 0.4, t: 0.9, whole: 0.9, size: 0.2, ink: INK.steel, spin: 0, turn: 0 });
+  }
+
+  burst(x, y, h, ink, count, force = 4, size = 0.13) {
+    if (this.bits.length > 1300) return;
+    for (let i = 0; i < count; i++) {
+      const angle = this.chance() * Math.PI * 2;
+      const speed = force * (0.35 + this.chance() * 0.8);
+      const t = 0.35 + this.chance() * 0.45;
+      this.bits.push({ x, y, h, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, vh: 2 + this.chance() * force, t, whole: t, size: size * (0.6 + this.chance() * 0.8), ink: Array.isArray(ink) ? ink[i % ink.length] : ink, spin: angle, turn: this.chance() * 0.3 });
+    }
+  }
+
+  ring(x, y, r, ink, t = 0.3) {
+    this.rings.push({ x, y, r, ink, t, whole: t });
+  }
+
+  react(event) {
+    const { game } = this;
+    switch (event.type) {
+      case "mow": {
+        if (this.chance() < 0.75) {
+          const spread = (this.chance() - 0.5) * 2 * game.mouth;
+          const { a } = game.player;
+          this.burst(event.x - Math.sin(a) * spread, event.y + Math.cos(a) * spread, 0.3, [INK.lush, INK.lushDark, INK.paper], Math.min(4, 1 + event.cut), 2.6, 0.14);
+        }
+        break;
+      }
+      case "fell":
+        this.burst(event.x, event.y, 0.6, [INK.lushDark, 0x7a5a3c], 8, 3.5, 0.2);
+        break;
+      case "eat":
+        this.burst(event.x, event.y, 0.5, [INK.paper, CORES.P.ink], 7, 3.5, 0.15);
+        this.ring(event.x, event.y, event.r * 1.6, INK.paper, 0.22);
+        break;
+      case "kill":
+        this.burst(event.x, event.y, 0.4, [INK.black, INK.paper, INK.danger], 9, 4.5, 0.16);
+        break;
+      case "fire":
+        this.recoil.set(event.side * 10 + (event.lane ?? 0), 8);
+        this.burst(event.x, event.y, TRAY * game.half, INK.steel, 2, 1.5, 0.12);
+        break;
+      case "open": {
+        const wide = event.mass ** 0.3;
+        if (LAYERS[event.op]) {
+          const { ink, open } = LAYERS[event.op];
+          this.ring(event.x, event.y, (open.blast?.radius || open.freeze?.radius || 0.8) * wide, ink, open.blast ? 0.32 : 0.24);
+          this.burst(event.x, event.y, 0.5, ink, open.blast ? 12 : 5, open.blast ? 7 : 3.5, 0.15);
+        } else if (event.op === "crate") this.burst(event.x, event.y, 0.5, [INK.carton, INK.board], 7, 4, 0.2);
+        else if (event.hit) this.burst(event.x, event.y, 0.5, CORES[event.kind].ink, 3, 3, 0.11);
+        break;
+      }
+      case "hurt":
+        this.shake = Math.min(0.9, this.shake + event.amount * 0.04);
+        this.burst(game.player.x, game.player.y, 1, [INK.hull, INK.danger], 7, 5, 0.16);
+        break;
+      case "lightning":
+        this.strikes = (this.strikes || []).filter((strike) => this.time - strike.at < 0.25).concat({ ...event, at: this.time });
+        this.ring(event.x, event.y, 2.2, INK.paper, 0.3);
+        this.burst(event.x, event.y, 0.3, [INK.black, INK.paper], 10, 6, 0.18);
+        this.shake = Math.max(this.shake, 0.25);
+        break;
+      case "level":
+        this.ring(game.player.x, game.player.y, 7, INK.paper, 0.6);
+        break;
+      case "won":
+        this.shake = 1;
+        this.burst(game.player.x, game.player.y, 1.5, [0xb8c2d2, INK.paper, LAYERS.fizz.ink], 60, 11, 0.4);
+        break;
+    }
+  }
+
+  draw() {
+    const { game, camera } = this;
+    const { player } = game;
+    camera.position.copy(this.eye);
+    if (this.shake > 0.01) {
+      camera.position.x += Math.sin(this.time * 71) * this.shake * 0.35;
+      camera.position.y += Math.sin(this.time * 93) * this.shake * 0.35;
+    }
+    camera.quaternion.copy(this.gaze);
+    const close = game.mode === "build";
+    camera.near = close ? 0.05 : 1;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    this.sun.target.position.set(player.x, 0, player.y);
+    this.sun.position.set(player.x - 14, 32, player.y - 13);
+    outline.width.value = close ? 0.0026 : 0.0017;
+
+    const seen = this.eye.y * 0.36 + 4;
+    this.land.draw(this.follow.x, this.follow.y - 1, seen * Math.max(1, camera.aspect) + 1, seen + 3);
+    if (game.mode === "folding") this.drawFold();
+    else this.drawHull();
+    if (close) this.drawEditor();
+    this.drawCreatures();
+    this.drawLoose();
+    finishSwarms();
+    this.renderer.render(this.scene, camera);
+  }
+
+  drawHull() {
+    const { game } = this;
+    this.drawVehicle(this.hullPose(), game.mouth / game.half, 1);
+    this.factory.drawFactory(game.factory, this.gridPose());
+    // A nozzle wherever a line leaves the hull.
+    const hull = this.hullPose();
+    for (const cell of game.factory.cells) {
+      if (!cell) continue;
+      for (const d of exits(cell)) {
+        if (d === 0 || at(cell.x + DX[d], cell.y + DY[d]) >= 0) continue;
+        const lane = d === 2 ? cell.x : cell.y;
+        const kick = (this.recoil.get(d * 10) || 0) * 0.014;
+        const along = (lane - 2) * CELL;
+        const [x, z] = d === 1 ? [-along, 1 - kick] : d === 3 ? [-along, -1 + kick] : [-1 + kick, along];
+        this.machine.nozzle.add(within(hull, x, 0.72, z, (d * Math.PI) / 2, 1));
+      }
+    }
+  }
+
+  // `whole` runs from 0 to 1 as the parts arrive.
+  drawVehicle(matrix, mouth, whole) {
+    const { machine: m } = this;
+    const come = (from) => {
+      const t = Math.max(0, Math.min(1, (whole - from) / 0.4));
+      const bounce = 1 - (1 - t) ** 3;
+      return { shown: t > 0, away: 1 - bounce };
+    };
+    const put = (swarm, from, x, y, z, a, sx, sy, sz, ox, oy, oz) => {
+      const { shown, away } = come(from);
+      if (shown) swarm.add(within(matrix, x + ox * away, y + oy * away, z + oz * away, a, sx, sy, sz));
+    };
+    put(m.axle, 0, 0, 0, 0, 0, 1, 1, 1, 0, 3, 0);
+    put(m.tray, 0.1, 0, 0, 0, 0, 1, 1, 1, 0, 4, 0);
+    put(m.header, 0.35, 1.18, 0, 0, 0, 1, 1, mouth, 5, 0, 0);
+    for (const s of [-1, 1]) put(m.cheek, 0.4, 1.18, 0, s * mouth, 0, 1, 1, 1, 5, 0, s * 2);
+    put(m.stack, 0.5, -0.95, 0, -0.95, 0, 1, 1, 1, 0, 5, 0);
+    put(m.boss, 0.6, -0.98, 0, 0.93, 0, 1, 1, 1, 0, 6, 0);
+    const reel = come(0.45);
+    if (reel.shown) {
+      const spin = new THREE.Matrix4().makeRotationZ(-this.roll * 2.2 - this.time * 1.5);
+      const place = within(matrix, 1.32 + reel.away * 5, 0.38, 0, 0, 1, 1, mouth * 0.97);
+      m.reel.add(place.multiply(spin));
+    }
+    for (const [x, r] of [[-0.62, 0.36], [0.58, 0.27]]) {
+      for (const s of [-1, 1]) {
+        const { shown, away } = come(0.2);
+        if (!shown) continue;
+        const spin = new THREE.Matrix4().makeRotationZ(-this.roll / r / 1.5);
+        m.wheel.add(within(matrix, x, r, s * (1.02 + away * 4), 0, r, r, r * 0.62).multiply(spin));
+      }
+    }
+  }
+
+  // The old machine is stamped into a tile while the new one is bolted on around it.
+  drawFold() {
+    const { game } = this;
+    const { player, half } = game;
+    const t = game.modeTicks / FOLD_TICKS;
+    const middle = pose(player.x, 0, player.y, player.a, 1);
+    const tile = within(this.gridPose(), 0, 0, 0, 0, 1);
+    const old = (1.5 * 1.39) / FOLD_SCALE;
+    const stamp = 0.5;
+    if (t < stamp) {
+      const squash = t > stamp - 0.05 ? 1 - (t - stamp + 0.05) * 14 : 1;
+      const nested = game.factory.cells[at(2, 2)].nested;
+      const hull = within(middle, 0, 0, 0, 0, old, old * squash, old);
+      this.drawVehicle(hull, 1.22, 1);
+      this.factory.drawFactory(nested, within(hull, 0, TRAY, 0, 0, CELL, CELL, CELL, new THREE.Matrix4()));
+      // Down comes the press.
+      const drop = Math.max(0, 1 - (t / stamp) ** 5) * 9;
+      this.machine.press.add(within(middle, 0, old * 0.72 * squash + drop, 0, 0, old * 1.05));
+    } else {
+      if (!this.stamped || this.stamped !== game.tier) {
+        this.stamped = game.tier;
+        this.shake = 1.3;
+        this.ring(player.x, player.y, 6, INK.paper, 0.5);
+        this.burst(player.x, player.y, 0.4, [INK.hull, INK.paper, INK.black], 50, 8, 0.2);
+      }
+      const rest = (t - stamp) / (1 - stamp);
+      this.machine.press.add(within(middle, 0, 0.6 + rest * 24, 0, 0, old * 1.05));
+      this.drawVehicle(pose(player.x, 0, player.y, player.a, half), game.mouth / half, Math.min(1, rest * 1.5));
+      const lift = Math.min(1, rest * 2.5);
+      if (rest < 0.3) {
+        const grid = within(this.gridPose(), 0, -(1 - lift) * 1.2, 0, 0, 1, 1, 1, new THREE.Matrix4());
+        this.factory.swarms.sub.add(within(grid, 0, 0, 0, 0, 1.6 - lift * 0.6));
+        this.factory.drawFactory(game.factory.cells[at(2, 2)].nested, within(grid, 0, 0.105, 0, 0, 0.168 * (1.6 - lift * 0.6), 0.168, 0.168 * (1.6 - lift * 0.6), new THREE.Matrix4()), 1);
+      } else this.factory.drawFactory(game.factory, tile);
+    }
+  }
+
+  drawEditor() {
+    const { game, factory } = this;
+    const { builder } = game;
+    const matrix = this.editPose();
+    const { cell, hand } = builder;
+    const lift = cell ? (cell.part === "belt" ? 0.12 : 0.72) : 0.05;
+    factory.drawCursor(matrix, builder.x, builder.y, lift, INK.paper);
+    const held = hand !== "belt" || !cell;
+    if (held && !builder.drag && !(cell && hand.startsWith("sub"))) factory.drawGhost(matrix, hand, builder.x, builder.y, cell && cell.part !== "sub" ? cell.d : builder.guess(), lift + 0.12 + Math.sin(this.time * 5) * 0.05);
+  }
+
+  drawCreatures() {
+    const { game } = this;
+    const far = this.eye.y * 0.62 + 6;
+    for (const creature of game.creatures) {
+      const { kind, r, x, y } = creature;
+      if (Math.abs(x - this.follow.x) > far * this.camera.aspect || Math.abs(y - this.follow.y) > far) continue;
+      const looks = kind.looks || creature.type;
+      const edible = isEdible(game, creature);
+      const accent = edible ? NATURAL[looks] : INK.danger;
+      let tint = null;
+      let strength = 1;
+      if (creature.flash > 0) [tint, strength] = [0xffffff, 0.75];
+      else if (creature.frozen > 0) [tint, strength] = [LAYERS.ice.ink, 0.6];
+      const pace = this.time * (kind.air ? 22 : 9) + creature.id;
+      const still = creature.frozen > 0;
+      const wind = creature.state === "windup" ? Math.sin(this.time * 60) * 0.1 : 0;
+      const bob = still ? 0 : Math.abs(Math.sin(pace)) * 0.12;
+      if (creature.type === "storm") {
+        const height = edible ? 2.2 : 6.2;
+        this.creatures.storm.add(pose(x, height + Math.sin(this.time) * 0.3, y, Math.sin(this.time * 0.2) * 0.4, r, r * (creature.state === "retreat" ? 0.6 : 1), r), accent, tint, strength);
+        if (edible) this.factory.swarms.tag.add(pose(x, height + r * 0.75, y, Math.PI / 2, 3));
+        continue;
+      }
+      const crouch = creature.state === "walk" && kind.ai === "hop" && creature.t < 0.25 ? 0.75 : 1;
+      const lift = (kind.air ? 0.7 : 0) + creature.lift;
+      this.creatures[looks].add(pose(x, lift + bob * r, y, creature.a + wind + (still ? 0 : Math.sin(pace) * 0.07), r, r * crouch * (1 + bob * 0.4), r), accent, tint, strength);
+      if (still) this.effects.ice.add(pose(x, 0, y, creature.id, r * 1.05), LAYERS.ice.ink, null);
+      if (canSwallow(game, creature) && !(kind.home < game.tier && r < 0.3)) this.factory.swarms.tag.add(pose(x, lift + r * (looks === "goose" ? 2.9 : 1.9) + 0.15 + bob * 0.4, y, Math.PI / 2, 0.75 + r * 0.35));
+    }
+  }
+
+  drawLoose() {
+    const { game, effects: fx } = this;
+    const world = this.identity || (this.identity = new THREE.Matrix4());
+    for (const good of game.goods) {
+      const hop = Math.abs(Math.sin(this.time * 4 + good.id)) * 0.12;
+      if (good.t < 5 && Math.sin(good.t * 14) > 0.3) continue;
+      this.factory.drawProduct(good.product, world, good.x, 0.06 + hop, good.y, this.time + good.id, good.crumb ? 0.22 : good.product.type === "crate" ? 0.72 : 0.5, 0);
+    }
+    for (const shot of game.shots) {
+      const small = shot.product.type === "crate" || shot.product.mass > 3 ? 1.02 : 0.68;
+      const heading = Math.atan2(shot.dy, shot.dx);
+      const size = small * (shot.power < 1 ? 0.78 : 1) * (1 + 0.07 * shot.product.layers);
+      this.factory.drawProduct(shot.product, world, shot.x, 0.62, shot.y, heading + shot.age * 0.12, size, shot.depth > 1 ? 2 : 0);
+    }
+    for (const patch of game.patches) {
+      const life = patch.t / patch.whole;
+      const r = patch.r * Math.min(1, life * 3);
+      fx.disc.add(pose(patch.x, 0.035, patch.y, 0, r), LAYERS.fry.ink);
+      for (let i = 0; i < 4; i++) {
+        const angle = i * 1.7 + patch.x * 3;
+        const out = r * (0.3 + 0.45 * ((i * 0.37 + patch.y) % 1));
+        const lick = 0.45 + 0.35 * Math.sin(this.time * 13 + i * 2 + patch.x);
+        fx.flame.add(pose(patch.x + Math.cos(angle) * out, 0.03, patch.y + Math.sin(angle) * out, angle, 0.6 + r * 0.14, lick * (0.8 + r * 0.25), 0.6 + r * 0.14), i % 2 ? LAYERS.fry.ink : 0xffd98a);
+      }
+    }
+    for (const bolt of game.bolts) {
+      const t = 1 - bolt.t / bolt.whole;
+      fx.disc.add(pose(bolt.x, 0.05, bolt.y, 0, bolt.r * t), INK.danger);
+      fx.ring.add(pose(bolt.x, 0.06, bolt.y, 0, bolt.r), INK.danger);
+    }
+    for (const strike of this.strikes || []) if (this.time - strike.at < 0.16) fx.bolt.add(pose(strike.x, 0, strike.y, this.time * 9, 1.1), INK.paper);
+    for (const ring of this.rings) {
+      const t = 1 - ring.t / ring.whole;
+      fx.ring.add(pose(ring.x, 0.12, ring.y, 0, ring.r * (0.35 + 0.65 * (1 - (1 - t) ** 2))), ring.ink);
+    }
+    for (const bit of this.bits) {
+      const life = bit.t / bit.whole;
+      if (bit.puff) fx.puff.add(pose(bit.x, bit.h, bit.y, 0, bit.size * (1.8 - life) * Math.min(1, life * 4)), bit.ink);
+      else fx.bit.add(pose(bit.x, bit.h, bit.y, bit.spin, bit.size * Math.min(1, life * 2.5), bit.size * 0.35, bit.size * Math.min(1, life * 2.5)), bit.ink);
+    }
+  }
+
+  // Screen to world
+
+  cast(px, py, height) {
+    const point = new THREE.Vector2((px / innerWidth) * 2 - 1, 1 - (py / innerHeight) * 2);
+    this.camera.updateMatrixWorld();
+    this.pointer.setFromCamera(point, this.camera);
+    return this.pointer.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -height), new THREE.Vector3());
+  }
+
+  groundAt(px, py) {
+    const hit = this.cast(px, py, 0);
+    return hit && { x: hit.x, y: hit.z };
+  }
+
+  cellAt(px, py) {
+    const grid = this.editPose();
+    const height = new THREE.Vector3().setFromMatrixPosition(grid).y;
+    const hit = this.cast(px, py, height);
+    if (!hit) return null;
+    hit.applyMatrix4(grid.invert());
+    const x = Math.round(hit.z + 2);
+    const y = Math.round(2 - hit.x);
+    return { x, y, inside: x >= 0 && y >= 0 && x < GRID && y < GRID };
+  }
+}
+
+export { CREATURES };

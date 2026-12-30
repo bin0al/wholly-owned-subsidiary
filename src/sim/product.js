@@ -1,0 +1,78 @@
+// A product is a core, a layer around a product, or a crate of products.
+// Equal products are the same object, so they can be compared and cached freely.
+import { CORES, LAYERS, KINDS } from "../data/parts.js";
+import { SCORES, SHOT } from "../data/tuning.js";
+
+const known = new Map();
+function intern(id, make) {
+  let product = known.get(id);
+  if (!product) known.set(id, (product = Object.freeze({ id, ...make() })));
+  return product;
+}
+
+export const raw = (kind) =>
+  intern(kind, () => ({ type: "core", kind, mass: CORES[kind].mass, price: CORES[kind].price, layers: 0 }));
+
+export const wrap = (op, inner) =>
+  intern(`${op}(${inner.id})`, () => ({
+    type: "layer",
+    op,
+    inner,
+    kind: inner.kind,
+    mass: inner.mass,
+    price: inner.price * SCORES.wrap,
+    layers: inner.layers + 1,
+  }));
+
+export const crate = (items) =>
+  intern(`[${items.map((item) => item.id).join(",")}]`, () => ({
+    type: "crate",
+    items: Object.freeze([...items]),
+    kind: mostCommon(items),
+    mass: items.reduce((sum, item) => sum + item.mass, 0),
+    price: items.reduce((sum, item) => sum + item.price, 0) * SCORES.crate,
+    layers: 1,
+  }));
+
+function mostCommon(items) {
+  const count = (kind) => items.filter((item) => item.kind === kind).length;
+  return items.reduce((best, item) => (count(item.kind) > count(best) ? item.kind : best), items[0].kind);
+}
+
+export const rawCrate = (kinds) => crate(kinds.map(raw));
+
+// Opening a crate that has layers around it wraps each thing inside in them.
+export function unpack(product) {
+  if (product.type === "crate") return product.items;
+  if (product.type === "layer") {
+    const inner = unpack(product.inner);
+    return inner && inner.map((item) => wrap(product.op, item));
+  }
+  return null;
+}
+
+export function hitDamage(product) {
+  const base = SHOT.damage * product.mass;
+  if (product.type === "crate") return base * SHOT.carton;
+  return base * (1 + SHOT.perLayer * product.layers);
+}
+
+export function describe(product) {
+  if (product.type === "core") return CORES[product.kind].name;
+  if (product.type === "layer") return `${LAYERS[product.op].adjective} ${describe(product.inner)}`;
+  const names = [...new Set(product.items.map(describe))];
+  if (names.length === 1) return `${product.items.length}-Pack of ${names[0]}`;
+  return `Assorted ${product.items.length}-Pack`;
+}
+
+// Layers from the outside in, then what they surround.
+export function peel(product) {
+  const ops = [];
+  while (product.type === "layer") {
+    ops.push(product.op);
+    product = product.inner;
+  }
+  return { ops, heart: product };
+}
+
+export { KINDS };

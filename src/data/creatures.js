@@ -1,0 +1,41 @@
+// Creatures keep these numbers for the whole run. `edible` is the size class and
+// level at which you can swallow one; it's the only thing that ever changes about
+// how they treat you. Sizes and speeds are in the units of their home class.
+export const CREATURES = {
+  grub: { name: "Grub", home: 1, r: 0.32, hp: 3, speed: 1.6, damage: 0, edible: [1, 1], pack: ["P"], ai: "wander" },
+  beetle: { name: "Beetle", home: 1, r: 0.42, hp: 8, speed: 3.3, damage: 4, edible: [1, 3], pack: ["P"], ai: "chase" },
+  wasp: { name: "Wasp", home: 1, r: 0.36, hp: 7, speed: 6.2, damage: 5, edible: [1, 5], pack: ["S", "S"], ai: "dart", air: true },
+  toad: { name: "Toad", home: 1, r: 0.68, hp: 30, speed: 8.5, damage: 9, edible: [1, 6], pack: ["P", "P"], ai: "hop" },
+  hedgehog: { name: "Hedgehog", home: 1, r: 0.62, hp: 46, speed: 2.6, damage: 11, edible: [2, 1], pack: ["P", "P", "F"], ai: "charge" },
+  goose: { name: "Goose", home: 1, r: 1.0, hp: 170, speed: 5.0, damage: 15, edible: [2, 1], pack: ["P", "P", "P", "F", "P", "P", "F", "S"], ai: "chase" },
+
+  gosling: { name: "Goose", home: 2, looks: "goose", r: 0.5, hp: 30, speed: 3.4, damage: 0, edible: [2, 1], pack: ["P", "P", "P", "F"], ai: "wander" },
+  crow: { name: "Crow", home: 2, r: 0.46, hp: 34, speed: 6.6, damage: 5, edible: [2, 3], pack: ["P", "S", "P", "S"], ai: "dart", air: true },
+  boar: { name: "Boar", home: 2, r: 0.75, hp: 110, speed: 3.2, damage: 11, edible: [2, 4], pack: ["P", "P", "P", "F"], ai: "charge" },
+  stag: { name: "Stag", home: 2, r: 0.85, hp: 150, speed: 8.8, damage: 12, edible: [2, 5], pack: ["P", "P", "F", "S"], ai: "hop" },
+  oak: { name: "Concerned Oak", home: 2, r: 1.15, hp: 420, speed: 1.7, damage: 16, edible: [2, 6], pack: ["F", "F", "S", "F"], crates: 3, ai: "chase" },
+  bear: { name: "Bear", home: 2, r: 1.2, hp: 520, speed: 4.7, damage: 20, edible: [2, 7], pack: ["P", "P", "P", "P"], crates: 2, ai: "chase" },
+  storm: { name: "Local Thunderstorm", home: 2, r: 4.2, hp: 2600, speed: 2.7, damage: 16, edible: [2, 7], pack: ["S", "S", "S", "S"], crates: 6, ai: "storm", air: true, boss: true },
+};
+
+// What turns up at each level: [creature, seconds between arrivals, most alive at once].
+export const WAVES = {
+  1: {
+    1: [["grub", 2.2, 9], ["beetle", 2.6, 5]],
+    2: [["grub", 3, 8], ["beetle", 1.1, 15]],
+    3: [["beetle", 1.6, 16], ["wasp", 1.7, 8]],
+    4: [["beetle", 1.8, 14], ["wasp", 1.1, 14], ["toad", 5, 4]],
+    5: [["beetle", 2, 12], ["wasp", 1.8, 12], ["toad", 2.2, 10]],
+    6: [["wasp", 2, 10], ["toad", 2.4, 10], ["hedgehog", 2.6, 9], ["goose", 24, 1]],
+    7: [["wasp", 2, 10], ["toad", 2.4, 10], ["hedgehog", 1.9, 13], ["goose", 14, 2]],
+  },
+  2: {
+    1: [["gosling", 1.8, 12], ["crow", 1.7, 9]],
+    2: [["gosling", 3, 8], ["crow", 1.2, 16], ["boar", 4.5, 5]],
+    3: [["gosling", 4, 6], ["crow", 1.8, 12], ["boar", 2.2, 11], ["storm", 6, 1]],
+    4: [["crow", 2, 12], ["boar", 2.6, 10], ["stag", 2.6, 9], ["storm", 6, 1]],
+    5: [["boar", 2.4, 11], ["stag", 2.4, 10], ["oak", 9, 3], ["storm", 6, 1]],
+    6: [["boar", 2.6, 10], ["stag", 2.6, 10], ["oak", 8, 4], ["bear", 9, 3], ["storm", 6, 1]],
+    7: [["boar", 3, 8], ["stag", 3, 8], ["oak", 8, 4], ["bear", 6, 4], ["storm", 1, 1]],
+  },
+};

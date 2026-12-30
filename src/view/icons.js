@@ -1,0 +1,183 @@
+// Flat pictures of parts and products for the paperwork. They match what the
+// same things look like from above on the belts.
+import { CORES, LAYERS, PARTS } from "../data/parts.js";
+import { peel, raw, wrap, crate } from "../sim/product.js";
+
+const css = (hex) => `#${hex.toString(16).padStart(6, "0")}`;
+const cache = new Map();
+const SIZE = 96;
+
+function picture(id, paint) {
+  if (!cache.has(id)) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = SIZE;
+    const g = canvas.getContext("2d");
+    g.translate(SIZE / 2, SIZE / 2);
+    g.lineJoin = "round";
+    paint(g);
+    cache.set(id, canvas.toDataURL());
+  }
+  return `<img class="icon" alt="" src="${cache.get(id)}">`;
+}
+
+function square(g, size, ink, line = 3) {
+  g.fillStyle = css(ink);
+  g.fillRect(-size / 2, -size / 2, size, size);
+  if (!line) return;
+  g.lineWidth = line;
+  g.strokeStyle = "#1c1a1f";
+  g.strokeRect(-size / 2, -size / 2, size, size);
+}
+
+function paintProduct(g, product, size, line = 3) {
+  const { ops, heart } = peel(product);
+  const step = ops.length > 3 ? 0.13 : 0.17;
+  ops.slice(0, 5).forEach((op, i) => square(g, size * (1 - i * step), LAYERS[op].ink, line));
+  const inside = size * (1 - Math.min(5, ops.length) * step) * (ops.length ? 0.82 : 0.8);
+  if (heart.type === "core") {
+    g.lineWidth = line;
+    g.strokeStyle = "#1c1a1f";
+    g.fillStyle = css(CORES[heart.kind].ink);
+    g.beginPath();
+    if (heart.kind === "P") g.arc(0, 0, inside / 2, 0, 7);
+    else if (heart.kind === "S") g.rect(-inside * 0.42, -inside * 0.42, inside * 0.84, inside * 0.84);
+    else g.rect(-inside / 2, -inside * 0.36, inside, inside * 0.72);
+    g.fill();
+    g.stroke();
+    if (heart.kind === "P") {
+      g.fillStyle = "#f4ecd9";
+      g.beginPath();
+      g.arc(0, 0, inside * 0.2, 0, 7);
+      g.fill();
+    } else if (heart.kind === "F") {
+      g.fillStyle = "#4f8a24";
+      for (const x of [-0.24, 0.16]) g.fillRect(inside * x, -inside * 0.36, inside * 0.08, inside * 0.72);
+    }
+    return;
+  }
+  square(g, inside * 1.1, 0xb8854f, line);
+  const { items } = heart;
+  items.forEach((item, i) => {
+    const angle = (i / items.length) * Math.PI * 2 + Math.PI / 4;
+    g.save();
+    g.translate(Math.cos(angle) * inside * 0.36, Math.sin(angle) * inside * 0.36);
+    paintProduct(g, item, inside * 0.44, Math.max(1, line - 1.4));
+    g.restore();
+  });
+}
+
+export const productIcon = (product) => picture(product.id, (g) => paintProduct(g, product, 84));
+
+function arrow(g, x, y, turn, size = 12, ink = "#f4ecd9") {
+  g.save();
+  g.translate(x, y);
+  g.rotate(turn);
+  g.fillStyle = ink;
+  g.beginPath();
+  g.moveTo(size * 0.7, 0);
+  g.lineTo(-size * 0.5, -size * 0.75);
+  g.lineTo(-size * 0.5, size * 0.75);
+  g.fill();
+  g.restore();
+}
+
+const GLYPHS = {
+  belt(g) {
+    square(g, 80, 0x565d6b);
+    for (const x of [-20, 4]) arrow(g, x, 0, 0, 20);
+  },
+  split(g) {
+    square(g, 80, 0x565d6b);
+    arrow(g, 24, 0, 0, 18);
+    arrow(g, -4, -24, -Math.PI / 2, 18);
+    arrow(g, -4, 24, Math.PI / 2, 18);
+  },
+  bridge(g) {
+    square(g, 80, 0x565d6b);
+    g.fillStyle = "#8e97a6";
+    g.fillRect(-20, -40, 40, 80);
+    g.fillStyle = "#f4ecd9";
+    g.fillRect(-26, -40, 6, 80);
+    g.fillRect(20, -40, 6, 80);
+  },
+  fry(g) {
+    circle(g, 24, "#1c1a1f");
+    circle(g, 17, "#ffc06b");
+  },
+  fizz(g) {
+    for (const [x, y] of [[-14, -14], [14, -14], [0, 14]]) circle(g, 11, "#f4ecd9", x, y);
+  },
+  brand(g) {
+    circle(g, 25, "#f4ecd9");
+    circle(g, 13, css(LAYERS.brand.ink));
+  },
+  fun(g) {
+    bars(g, 2, 58, 11, "#1c1a1f", Math.PI / 4);
+  },
+  ice(g) {
+    bars(g, 3, 56, 9, "#3d8fb0", 0);
+  },
+  bundle(g) {
+    g.fillStyle = "#d9b988";
+    for (const y of [-34, 20]) g.fillRect(-26, y, 52, 14);
+    g.fillStyle = "#6e4c28";
+    g.fillRect(-22, -18, 44, 36);
+  },
+  repair(g) {
+    g.fillStyle = "#f4ecd9";
+    g.fillRect(-28, -9, 56, 18);
+    g.fillRect(-9, -28, 18, 56);
+  },
+  dividend(g) {
+    g.fillStyle = "#44414b";
+    g.fillRect(-30, -30, 60, 60);
+    circle(g, 18, "#ffffff");
+    g.fillStyle = "#1c1a1f";
+    g.fillRect(-3, -11, 6, 22);
+  },
+  sub(g) {
+    square(g, 80, 0x2b49d6);
+    g.fillStyle = "#c9cdd6";
+    g.fillRect(-32, -32, 64, 64);
+    g.fillStyle = "#565d6b";
+    for (const x of [-30, -4, 22]) g.fillRect(x, -32, 9, 40);
+    g.fillRect(-32, 2, 64, 9);
+    g.fillStyle = "#f4ecd9";
+    g.fillRect(-24, -40, 48, 8);
+  },
+};
+
+function circle(g, r, ink, x = 0, y = 0) {
+  g.fillStyle = ink;
+  g.beginPath();
+  g.arc(x, y, r, 0, 7);
+  g.fill();
+}
+
+function bars(g, count, length, width, ink, start) {
+  g.fillStyle = ink;
+  for (let i = 0; i < count; i++) {
+    g.save();
+    g.rotate(start + (i * Math.PI) / count);
+    g.fillRect(-length / 2, -width / 2, length, width);
+    g.restore();
+  }
+}
+
+export const partIcon = (hand) => {
+  const part = hand.split(":")[0];
+  return picture(`part ${part}`, (g) => {
+    if (!["belt", "split", "bridge", "sub"].includes(part)) square(g, 82, PARTS[part].ink, 4);
+    GLYPHS[part](g);
+  });
+};
+
+// What a part does to something, as before and after.
+export function example(hand) {
+  const part = hand.split(":")[0];
+  const [F, P, S] = ["F", "P", "S"].map(raw);
+  if (LAYERS[part]) return [[P], [wrap(part, P)]];
+  if (part === "bundle") return [[F, P, S], [crate([F, P, S])]];
+  if (part === "sub") return [[crate([P, P, F, S])], null];
+  return [[wrap("fry", P)], null];
+}

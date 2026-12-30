@@ -1,0 +1,90 @@
+:root {
+  --paper: #f4ecd9;
+  --ink: #1c1a1f;
+  --faint: #6d6672;
+  --hull: #2b49d6;
+  --rule: 2px solid var(--ink);
+  --heavy: "Arial Black", "Helvetica Neue", Arial, sans-serif;
+  --plain: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: clamp(14px, 1.95vh, 22px);
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: var(--paper); color: var(--ink); font-family: var(--plain); }
+.still * { transition: none !important; animation: none !important; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+#hud { position: fixed; inset: 0; pointer-events: none; user-select: none; }
+button { font: inherit; color: inherit; background: none; border: 0; text-align: left; cursor: pointer; pointer-events: auto; }
+h1, h2, h3 { font-family: var(--heavy); font-weight: 900; line-height: 1; letter-spacing: -0.03em; }
+h4 { font-size: 0.85rem; font-weight: 800; }
+kbd { display: inline-block; font: 800 0.8rem var(--plain); border: var(--rule); border-radius: 0.25rem; padding: 0.1rem 0.4rem; margin-right: 0.25rem; background: var(--paper); color: var(--ink); white-space: nowrap; }
+.icon { width: 2rem; height: 2rem; display: block; }
+[hidden] { display: none !important; }
+
+/* The nutrition label */
+.label { position: absolute; top: 1.2rem; left: 1.2rem; width: 16.5rem; padding: 0.55rem 0.7rem 0.6rem; background: var(--paper); border: var(--rule); }
+.label h2 { font-size: 1.62rem; padding-bottom: 0.3rem; border-bottom: 1px solid; }
+.serving { display: flex; justify-content: space-between; font-weight: 700; font-size: 0.9rem; padding: 0.25rem 0 0.3rem; border-bottom: 0.45rem solid; }
+.row { display: grid; grid-template-columns: 4.2rem 1fr 2.9rem; align-items: center; gap: 0.4rem; padding: 0.28rem 0; border-bottom: 1px solid; font-size: 0.95rem; }
+.row i { height: 0.75rem; border: 1px solid; }
+.row u { display: block; height: 100%; background: var(--ink); }
+.row.hull u { background: var(--hull); }
+.row b:last-child { text-align: right; }
+.order { padding: 0.35rem 0; border-bottom: 1px solid; }
+.hint { padding-top: 0.45rem; font-size: 0.85rem; }
+
+/* Title */
+.poster { position: absolute; left: 6vw; top: 50%; transform: translateY(-50%); background: var(--paper); border: 4px solid; padding: 1.6rem 2rem 1.4rem; max-width: 34rem; }
+.poster h1 { font-size: 4.4rem; line-height: 0.86; letter-spacing: -0.055em; border-top: 0.7rem solid; border-bottom: 0.7rem solid; padding: 0.9rem 0 1.1rem; }
+.over { font-weight: 800; padding-bottom: 0.4rem; }
+.under { font-size: 1.15rem; font-weight: 700; padding: 0.7rem 0 1.1rem; }
+.go { font-weight: 800; font-size: 1.1rem; }
+.small { font-size: 0.9rem; color: var(--faint); padding-top: 0.6rem; }
+
+/* Cards */
+.picks { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgb(28 26 31 / 0.55); }
+.picks > h1 { color: var(--paper); font-size: 3.4rem; }
+.news { color: var(--paper); font-size: 1.25rem; padding: 0.7rem 0 1.6rem; }
+.cards { display: flex; gap: 1.2rem; }
+.card { width: 17rem; height: 20.5rem; background: var(--paper); border: 4px solid var(--ink); padding: 1.1rem; display: grid; grid-template-rows: 4.6rem auto 1fr 3.2rem; opacity: 0.82; transition: transform 0.12s; }
+.card.on { opacity: 1; outline: 0.4rem solid var(--paper); transform: translateY(-0.6rem); }
+.card > .icon { width: 4.2rem; height: 4.2rem; }
+.card h3 { font-size: 1.35rem; padding: 0.4rem 0; border-bottom: 0.4rem solid; }
+.card p { padding-top: 0.55rem; line-height: 1.32; }
+.shows { display: flex; align-items: center; gap: 0.35rem; border-top: 1px solid; padding-top: 0.6rem; }
+.shows .icon { width: 2.4rem; height: 2.4rem; }
+.shows em { width: 0; border: 0.45rem solid transparent; border-left: 0.6rem solid var(--ink); margin: 0 0.1rem 0 0.35rem; }
+.keys { color: var(--paper); font-weight: 700; padding-top: 1.8rem; }
+
+/* The factory desk */
+.desk { position: absolute; top: 0; right: 0; bottom: 0; width: 25rem; background: var(--paper); border-left: 4px solid; padding: 1.1rem 1.3rem; display: flex; flex-direction: column; gap: 0.8rem; overflow: hidden; }
+.desk header { border-bottom: 0.45rem solid; padding-bottom: 0.6rem; }
+.desk header p { font-size: 0.9rem; font-weight: 700; }
+.desk h2 { font-size: 1.75rem; }
+.desk h4 { border-bottom: 1px solid; padding-bottom: 0.25rem; margin-bottom: 0.25rem; }
+.desk .copies { color: var(--faint); font-weight: 400; padding-top: 0.3rem; }
+.part { width: 100%; display: grid; grid-template-columns: 2.4rem 1fr 2rem; align-items: center; padding: 0.16rem 0.4rem; }
+.part .icon { width: 1.7rem; height: 1.7rem; }
+.part b { text-align: right; }
+.part.on { background: var(--ink); color: var(--paper); font-weight: 700; }
+.about { min-height: 5.6rem; line-height: 1.3; }
+.out { display: grid; grid-template-columns: 3rem 5.4rem 1fr 4rem; align-items: center; min-height: 2.3rem; border-bottom: 1px solid rgb(28 26 31 / 0.25); font-size: 0.9rem; }
+.goods { display: flex; }
+.goods .icon { width: 1.7rem; height: 1.7rem; }
+.what { line-height: 1.1; }
+.out b:last-child { text-align: right; }
+.desks { font-size: 0.9rem; padding-top: 0.35rem; }
+.desk footer { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem 0.8rem; font-size: 0.9rem; border-top: 1px solid; padding-top: 0.7rem; }
+.desk footer .go { grid-column: 1 / -1; background: var(--ink); color: var(--paper); padding: 0.6rem 0.8rem; }
+
+/* Fold, pause and closing reports */
+.stamp { position: absolute; left: 0; right: 0; bottom: 9vh; text-align: center; }
+.stamp h1, .stamp p { background: var(--paper); display: table; margin: 0 auto; padding: 0.35rem 1rem; border: 3px solid; }
+.stamp h1 { font-size: 3rem; padding: 0.6rem 1.4rem 0.8rem; margin: -3px auto; position: relative; }
+.stamp p { font-weight: 800; font-size: 1.1rem; }
+.notice { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 27rem; background: var(--paper); border: 4px solid; padding: 1.4rem 1.7rem; }
+.notice.wide { width: 34rem; }
+.notice h1 { font-size: 2.3rem; padding-bottom: 0.7rem; border-bottom: 0.6rem solid; }
+.notice > p { padding: 0.7rem 0; font-size: 1.05rem; line-height: 1.35; }
+.line { display: block; width: 100%; padding: 0.55rem 0.7rem; font-weight: 700; border-top: 1px solid; }
+.line.on { background: var(--ink); color: var(--paper); }
+.fact { display: grid; grid-template-columns: 15rem 1fr; border-top: 1px solid; padding: 0.3rem 0; }

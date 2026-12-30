@@ -35,7 +35,7 @@ The vision and the current milestone are added to every session automatically. I
 
 ## Publishing
 
-- Live at TODO. GitHub Pages serves the root of `main` with no build step, so a push is a deploy.
+- Live at https://bin0al.github.io/wholly-owned-subsidiary/. GitHub Pages serves the root of `main` with no build step, so a push is a deploy.
 - Push when `npm test` passes and the game runs, and at the end of every milestone. Then check the live page, not only the local one.
 - Everything committed is public, including `docs/` and commit messages. Leave out personal details, call me "the player", and put anything private in `private/`.
 - Make art and sound in code. No large files, and never Git LFS.

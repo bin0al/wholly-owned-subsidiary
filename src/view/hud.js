@@ -1,0 +1,183 @@
+// The paperwork: every bit of text on screen. Rewritten only when it changes.
+import { GROUND, LEVELS, FOLD_TICKS } from "../data/tuning.js";
+import { PARTS } from "../data/parts.js";
+import { describe } from "../sim/product.js";
+import { partIcon, productIcon, example } from "./icons.js";
+
+const BUTTONS = {
+  keys: { place: "Space", back: "Esc", remove: "X", rotate: "R", cycle: "Q E", factory: "Tab", move: "WASD" },
+  pad: { place: "A", back: "B", remove: "X", rotate: "RT", cycle: "LB RB", factory: "Y", move: "Stick" },
+};
+const HULLS = { 1: "Ride-on", 2: "Combine" };
+const MEMOS = [
+  "Thank you for growing with us.",
+  "This is not a promotion. Please keep driving.",
+  "The board has noticed you. This is good.",
+  "Your targets have been adjusted to reflect your success.",
+  "Some of the lawn has complained. We have thanked it for its feedback.",
+  "A reminder that nature is a competitor.",
+  "You are now too large for the shed. The shed has been processed.",
+];
+
+const list = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+const plural = (name) => (/(s|Woodland)$/.test(name) ? name : name === "Goose" ? "Geese" : name === "Local Thunderstorm" ? "Local Thunderstorms" : `${name}s`);
+
+export class Hud {
+  constructor(game, view, sound) {
+    this.game = game;
+    this.sound = sound;
+    this.device = "keys";
+    this.root = document.querySelector("#hud");
+    this.root.innerHTML = `<div class="label"></div><div class="screen"></div>`;
+    this.label = this.root.querySelector(".label");
+    this.screen = this.root.querySelector(".screen");
+    this.written = new Map();
+    this.root.addEventListener("click", (event) => this.click(event));
+    this.root.addEventListener("pointermove", (event) => {
+      const card = event.target.closest("[data-card]");
+      if (card && game.mode === "pick") game.menu = Number(card.dataset.card);
+    });
+  }
+
+  setDevice(device) {
+    this.device = device;
+  }
+
+  click(event) {
+    const { game } = this;
+    const target = event.target.closest("[data-do]");
+    if (!target) return;
+    const { do: act, value } = target.dataset;
+    if (act === "card") game.choose(Number(value));
+    else if (act === "hold") game.builder?.hold(value);
+    else if (act === "press") game.press(value), game.release(value);
+    else if (act === "menu") (game.menu = Number(value)), game.press("place");
+  }
+
+  advance() {}
+
+  write(element, html) {
+    if (this.written.get(element) === html) return;
+    this.written.set(element, html);
+    element.innerHTML = html;
+  }
+
+  key(action) {
+    return `<kbd>${BUTTONS[this.device][action]}</kbd>`;
+  }
+
+  draw() {
+    const { game } = this;
+    this.root.dataset.mode = game.mode;
+    const showLabel = ["drive", "pick", "paused"].includes(game.mode);
+    this.label.hidden = !showLabel;
+    if (showLabel) this.write(this.label, this.facts());
+    const screens = { title: this.title, pick: this.pick, build: this.build, paused: this.paused, folding: this.folding, dead: this.report, won: this.report };
+    this.write(this.screen, screens[game.mode]?.call(this) || "");
+  }
+
+  facts() {
+    const { game } = this;
+    const hull = Math.ceil(game.hp);
+    const need = game.need;
+    const growth = need === Infinity ? 100 : Math.min(100, Math.floor((game.growth / need) * 100));
+    const last = need === Infinity;
+    return `
+      <h2>Harvest Facts</h2>
+      <p class="serving"><span>${HULLS[game.tier]}</span><span>Level ${game.level} of ${LEVELS}</span></p>
+      <div class="row hull"><b>Hull</b><i><u style="width:${hull}%"></u></i><b>${hull}%</b></div>
+      <div class="row"><b>Growth</b><i><u style="width:${growth}%"></u></i><b>${last ? "Full" : `${growth}%`}</b></div>
+      ${last ? `<p class="order">Final item: <b>the weather</b></p>` : ""}
+      <p class="hint">${this.key("factory")} Factory</p>`;
+  }
+
+  title() {
+    return `<div class="poster">
+      <p class="over">Now everywhere</p>
+      <h1>Wholly<br>Owned<br>Subsidiary</h1>
+      <p class="under">You are a lawnmower. We see potential.</p>
+      <p class="go">${this.key("place")} Begin growth</p>
+      <p class="small">${this.key("move")} drives. The machine looks after the shooting.</p>
+    </div>`;
+  }
+
+  pick() {
+    const { game } = this;
+    const cards = game.cards.map((part, i) => {
+      const info = PARTS[part.split(":")[0]];
+      const [before, after] = example(part);
+      const name = part.startsWith("sub") ? "Franchise" : info.name;
+      const does = part.startsWith("sub") ? `Another working copy of ${game.defs[part.split(":")[1]].name}. Change one and you change them all.` : info.does;
+      const shows = after ? `${before.map(productIcon).join("")}<em></em>${after.map(productIcon).join("")}` : `${before.map(productIcon).join("")}<em></em>${partIcon(part)}`;
+      return `<button class="card ${i === game.menu ? "on" : ""}" data-do="card" data-value="${i}" data-card="${i}">
+        ${partIcon(part)}<h3>${name}</h3><p>${does}</p><div class="shows">${shows}</div></button>`;
+    });
+    const news = game.news.length ? `<p class="news"><b>${list(game.news.map(plural))}</b> ${game.news.length > 1 || !/land$/.test(game.news[0]) ? "have" : "has"} been reclassified as produce.</p>` : `<p class="news">${MEMOS[(game.level + game.tier) % MEMOS.length]}</p>`;
+    return `<div class="picks"><h1>Level ${game.level}</h1>${news}<div class="cards">${cards.join("")}</div>
+      <p class="keys">${this.key("place")} Take it</p></div>`;
+  }
+
+  build() {
+    const { builder, defs } = this.game;
+    const top = builder.path.length === 1;
+    const def = builder.def;
+    const rows = builder.tray.map((hand) => {
+      const name = hand.startsWith("sub") ? defs[hand.split(":")[1]].name : PARTS[hand].name;
+      const count = builder.count(hand);
+      return `<button class="part ${hand === builder.hand ? "on" : ""}" data-do="hold" data-value="${hand}">${partIcon(hand)}<span>${name}</span><b>${count === Infinity ? "" : count}</b></button>`;
+    });
+    const under = builder.cell;
+    const about = under && under.part !== "belt" && builder.hand === "belt" ? under.part : builder.hand.split(":")[0];
+    const { sides } = builder.report;
+    const out = [["Left", 3], ["Right", 1], ["Back", 2]].map(([name, side]) => {
+      const goods = sides[side].slice(0, 3);
+      const rate = sides[side].reduce((sum, { rate }) => sum + rate, 0);
+      return `<div class="out"><b>${name}</b><span class="goods">${goods.map(({ product }) => productIcon(product)).join("")}</span><span class="what">${goods.length ? describe(goods[0].product) : "Nothing"}</span><b>${goods.length ? `${Math.round(rate * 60)}/min` : ""}</b></div>`;
+    });
+    const desks = [builder.report.repair && "Mends hull", builder.report.dividend && "Pays growth"].filter(Boolean);
+    const inside = top ? "" : `<p class="copies">Every copy of this factory changes with it.</p>`;
+    return `<div class="desk">
+      <header><p>${top ? "Factory floor" : "Inside a subsidiary"}</p><h2>${def.name}</h2>${inside}</header>
+      <section><h4>Parts</h4>${rows.join("")}</section>
+      <section class="about"><h4>${PARTS[about].name}</h4><p>${PARTS[about].does}</p>${under?.part === "sub" ? `<p>${this.key("place")} on it with a belt in hand looks inside.</p>` : ""}</section>
+      <section><h4>${top ? "Fired from the hull" : "Leaves this factory"}</h4>${out.join("")}${desks.length ? `<p class="desks">${desks.join(". ")}.</p>` : ""}</section>
+      <footer>
+        <p>${this.key("place")} place, hold to drag</p><p>${this.key("remove")} lift out</p><p>${this.key("rotate")} turn</p><p>${this.key("cycle")} change part</p>
+        <button class="go" data-do="press" data-value="${top ? "factory" : "back"}">${this.key(top ? "factory" : "back")} ${top ? "Back to work" : "Back out"}</button>
+      </footer></div>`;
+  }
+
+  paused() {
+    const { menu } = this.game;
+    return `<div class="notice"><h1>On a break</h1><p>Unpaid.</p>
+      <button class="line ${menu === 0 ? "on" : ""}" data-do="menu" data-value="0">Keep growing</button>
+      <button class="line ${menu === 1 ? "on" : ""}" data-do="menu" data-value="1">Dissolve and start again</button></div>`;
+  }
+
+  folding() {
+    const { game } = this;
+    if (game.modeTicks < FOLD_TICKS * 0.52) return "";
+    return `<div class="stamp"><p>Effective immediately</p><h1>${game.defs[game.tier - 1].name}</h1><p>is a wholly owned subsidiary</p></div>`;
+  }
+
+  report() {
+    const { game } = this;
+    const { stats } = game;
+    const won = game.mode === "won";
+    const eaten = Object.entries(stats.eaten).sort((a, b) => b[1] - a[1]);
+    const best = Object.values(stats.fired).sort((a, b) => b.count - a.count)[0];
+    const time = `${Math.floor(stats.ticks / 3600)}:${String(Math.floor(stats.ticks / 60) % 60).padStart(2, "0")}`;
+    const row = (name, value) => `<div class="fact"><span>${name}</span><b>${value}</b></div>`;
+    return `<div class="notice wide">
+      <h1>${won ? "You have eaten the weather" : "Liquidated"}</h1>
+      <p>${won ? "It tasted of sugar. Forecasts have been discontinued." : `A ${game.killer} has acquired a controlling interest in your hull.`}</p>
+      ${row("Time trading", time)}
+      ${row("Reached", `${HULLS[game.tier]}, level ${game.level}`)}
+      ${row(`${GROUND[game.tier].name}, left bare`, `${Math.round(stats.bare * 100)}%`)}
+      ${row("Sales", stats.shots.toLocaleString("en"))}
+      ${best ? row("Best seller", describe(best.product)) : ""}
+      ${eaten.slice(0, 5).map(([name, count]) => row(`${plural(name)} processed`, count)).join("")}
+      ${row("Swallowed and thrown away", `${Math.round((stats.spilled / Math.max(1, stats.swallowed)) * 100)}%`)}
+      <p class="go">${this.key("place")} Incorporate again</p></div>`;
+  }
+}
