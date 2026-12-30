@@ -47,12 +47,12 @@ Good to know:
 
 - `play goto bench` hands you every machine; `goto goose`, `fold`, `county`, `storm` and `finale` jump ahead; `play drive FRAMES` lets a bot play on, and after `start --pad` it only has the gamepad.
 - `play sim` prints win rates for each machine when taken and when passed up. `--always PART` and `--never PART` fix the choice instead; give those at least 200 runs each, or chance swamps the difference.
-- `blind-playtester` can play but can't send its report: its guard blocks the tool agents report with. Until that's changed, give a different kind of agent the same brief.
+- `blind-playtester` can only send its report if its guard lets `SubagentHandback` through. If the report never arrives, give a different kind of agent the same brief.
 
 ## Next
 
 - **Milestone 3:** the reversal and the end of a run
-- **Milestone 4:** you as a draftable tile in the next run, and other starting machines
+- **Milestone 4:** what carries over between runs: you as a draftable tile in the next one, other starting machines, and, the player's idea, machines to unlock and a list on the title screen of which ones are in the running, so more machines don't mean worse offers. Unlock the strange ones rather than the strong ones, keep a minimum in the running, and no stat buffs. Ask about the save format first
 - **Milestone 5:** sound worth leaving on, and a finished look for every screen
 - **Milestone 6:** balance across many seeds, more machines that interlock
 
