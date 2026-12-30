@@ -5,7 +5,7 @@ import { CARD_PARTS, CORES, LAYERS, PARTS } from "../data/parts.js";
 import { DOCK, FOLD_SCALE, FOLD_TICKS, GRID, GROWTH, HULL, LEVELS, MOWN_GROWTH, SCORES, SHOT, TICK } from "../data/tuning.js";
 import { createRng } from "./rng.js";
 import { Ground, BARE, FLOWER, BUSH, FENCE } from "./ground.js";
-import { Factory, createDef, ration, at } from "./factory.js";
+import { Factory, createDef, ration, at, survey } from "./factory.js";
 import { Builder } from "./builder.js";
 import { describe, peel, rawCrate, raw } from "./product.js";
 import { isEdible, runSpawns, stepBolts, stepCreatures, near, spawn } from "./creatures.js";
@@ -47,7 +47,7 @@ export class Game {
     this.cards = [];
     this.menu = 0;
     this.news = [];
-    this.stats = { eaten: {}, fired: {}, shots: 0, spilledMass: 0, swallowedMass: 0, hurt: {}, ticks: 0, picks: [], bare: 0 };
+    this.stats = { eaten: {}, fired: {}, shots: 0, spilledMass: 0, swallowedMass: 0, hurt: {}, ticks: 0, picks: [], offers: [], bare: 0 };
     this.events = [];
     this.log = [];
 
@@ -166,6 +166,7 @@ export class Game {
     if (!this.returnable) return false;
     this.pool[this.offer]--;
     this.stats.picks.pop();
+    this.stats.offers.pop();
     this.setMode("pick");
     this.menu = this.cards.indexOf(this.offer);
     this.offer = null;
@@ -217,6 +218,7 @@ export class Game {
     if (this.mode !== "pick" || !part) return;
     this.pool[part] = (this.pool[part] || 0) + 1;
     this.stats.picks.push(part);
+    this.stats.offers.push({ tier: this.tier, part, passed: this.cards.filter((card) => card !== part) });
     this.emit("chosen", { part });
     this.offer = part;
     this.openFactory(part);
@@ -289,8 +291,10 @@ export class Game {
   }
 
   companyName() {
-    const [best] = Object.entries(this.stats.fired).sort((a, b) => b[1].count - a[1].count);
-    const { ops, heart } = best ? peel(best[1].product) : { ops: [], heart: raw("F") };
+    // Named after the most valuable thing it makes today, not what it started out making.
+    const sold = survey(this.defs, this.topId, 10).sides.flatMap((side) => side || []);
+    const [best] = sold.sort((a, b) => b.product.price * b.rate - a.product.price * a.rate);
+    const { ops, heart } = best ? peel(best.product) : { ops: [], heart: raw("F") };
     const first = ops.length ? LAYERS[ops[0]].adjective : "Plain";
     return `${first} ${heart.kind ? CORES[heart.kind].name : "Goods"} ${this.rng.pick(["Holdings", "& Sons", "Group", "Partners", "Solutions"])}`;
   }
@@ -392,6 +396,20 @@ export class Game {
       this.emit("won");
       this.setMode("won");
     }
+  }
+
+  // Some things take more than one mouthful.
+  nibble(creature) {
+    const { kind } = creature;
+    creature.left = (creature.left ?? kind.helpings) - 1;
+    if (!creature.left) return this.eat(creature);
+    const away = Math.atan2(creature.y - this.player.y, creature.x - this.player.x);
+    creature.kx = Math.cos(away) * 78;
+    creature.ky = Math.sin(away) * 78;
+    creature.bite = 1.4;
+    creature.r = kind.r * (0.45 + (0.55 * creature.left) / kind.helpings);
+    for (const [product, growth] of this.contents(kind).slice(0, 2)) this.stomach(product, growth);
+    this.emit("bite", { name: kind.name, x: creature.x, y: creature.y, left: creature.left });
   }
 
   contents(kind) {

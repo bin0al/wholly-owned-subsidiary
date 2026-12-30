@@ -61,7 +61,7 @@ export const PARTS = {
   ...layerParts,
   bundle: { name: "Variety Packer", does: "Boxes any three things together. The box bursts on opening.", ink: 0xb8854f, time: 20, weight: 6 },
   repair: { name: "Warranty Desk", does: "Turns goods into hull. More layers mend more. Waits when the hull is full.", ink: 0x2b49d6, time: 24, weight: 5, sink: "repair" },
-  dividend: { name: "Shareholder Chute", does: "Turns goods into growth. More layers pay better.", ink: 0x1c1a1f, time: 24, weight: 6, sink: "dividend" },
+  dividend: { name: "Shareholder Chute", does: "Takes every second thing as growth, and anything that's stuck. The rest moves on. More layers pay better.", ink: 0x1c1a1f, time: 24, weight: 6, cut: "dividend" },
   sub: { name: "Subsidiary", does: "A whole factory in one tile. Crates in at the front, crates out where its belts left the hull.", ink: 0x2b49d6, weight: 0 },
 };
 

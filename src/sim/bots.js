@@ -76,25 +76,31 @@ export function build(game, rng) {
   }
 }
 
-// Presses anything at all. Finds crashes, not balance.
+// Drives well enough to get somewhere, and presses anything at all in the menus.
+// Finds crashes, not balance.
 function fumbler(game, rng) {
-  if (game.mode === "drive" && rng.next() < 0.03) game.steer(rng.range(-1, 1), rng.range(-1, 1));
-  if (rng.next() < 0.2) {
-    const action = rng.pick(["up", "down", "left", "right", "place", "remove", "rotate", "next", "prev", "back", "factory"]);
-    if (game.mode === "paused" && action === "place") return;
-    game.press(action);
-    if (rng.next() < 0.7) game.release(action);
+  if (game.mode === "paused") return game.press("back");
+  if (game.mode === "drive") {
+    if (rng.next() < 0.003) game.press(rng.pick(["factory", "back"]));
+    else mower(game, rng);
+    return;
   }
+  if (rng.next() < 0.5) return;
+  const action = rng.pick(["up", "down", "left", "right", "place", "place", "remove", "rotate", "next", "prev", "back", "factory"]);
+  if (game.mode === "build" && ["back", "factory"].includes(action) && rng.next() < 0.93) return;
+  game.press(action);
+  if (rng.next() < 0.8) game.release(action);
 }
 
 export const BOTS = { mower, fumbler };
 
-export function playRun(Game, seed, botName, limit = 60 * 60 * 25) {
+export function playRun(Game, seed, botName, { limit = 60 * 60 * 25, from } = {}) {
   const bot = BOTS[botName];
   if (!bot) throw new Error(`No bot "${botName}". There are: ${Object.keys(BOTS).join(", ")}`);
   const game = new Game(seed);
   const rng = createRng(seed + 99);
   const levels = [];
+  if (from) game.checkpoint(from);
   for (let i = 0; i < limit && game.mode !== "dead" && game.mode !== "won"; i++) {
     bot(game, rng);
     game.step();

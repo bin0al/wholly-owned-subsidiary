@@ -80,7 +80,7 @@ export function stepCreatures(game) {
     if (creature.frozen > 0) creature.frozen -= TICK;
     else {
       const pace = (creature.slow > 0 ? 0.45 : 1) * TICK;
-      const move = isEdible(game, creature) && creature.kind.ai !== "wander" ? flee : AI[creature.kind.ai];
+      const move = isEdible(game, creature) && !["wander", "storm"].includes(creature.kind.ai) ? flee : AI[creature.kind.ai];
       creature.t -= TICK;
       move(game, creature, dx / far, dy / far, far, pace);
       if (!creature.kind.air) separate(game, creature);
@@ -107,6 +107,14 @@ function flee(game, creature, dx, dy, far, pace) {
   const speed = Math.min(creature.kind.speed / creature.shrink, HULL.speed * HULL.flee);
   const side = Math.sin(game.tick * 0.05 + creature.id) * 0.7;
   walk(creature, -dx + dy * side, -dy - dx * side, speed * pace);
+}
+
+// The last thing on the menu runs, but never out of reach, and it's still weather.
+function lead(game, creature, dx, dy, far, pace) {
+  const side = Math.sin(game.tick * 0.02 + creature.id) * 0.8;
+  if (far < 12) walk(creature, -dx + dy * side, -dy - dx * side, HULL.speed * 0.64 * pace);
+  else if (far > 17) walk(creature, dx, dy, HULL.speed * 1.3 * pace);
+  else walk(creature, dy * creature.spin, -dx * creature.spin, HULL.speed * 0.35 * pace);
 }
 
 const AI = {
@@ -175,11 +183,13 @@ const AI = {
       if (creature.t <= 0) change(creature, "walk", 1);
       return;
     }
-    if (far > 3) walk(creature, dx, dy, creature.kind.speed * pace);
-    if (creature.t > 0 || far > 14) return;
-    creature.t = 2.1;
+    const hunted = isEdible(game, creature);
+    if (hunted) lead(game, creature, dx, dy, far, pace);
+    else if (far > 3) walk(creature, dx, dy, creature.kind.speed * pace);
+    if (creature.t > 0 || far > (hunted ? 20 : 14)) return;
+    creature.t = hunted ? 2.6 : 2.1;
     const { player } = game;
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < (hunted ? 2 : 3); i++) {
       const lead = i * 0.55;
       game.bolts.push({
         x: player.x + Math.cos(player.a) * player.v * lead + game.rng.range(-1.4, 1.4) * i,
@@ -223,7 +233,7 @@ function meetHull(game, creature) {
   const side = -dx * sin + dy * cos;
   const swallow = canSwallow(game, creature);
   if (creature.kind.boss) {
-    if (swallow && Math.hypot(dx, dy) < 3) game.eat(creature);
+    if (swallow && creature.bite <= 0 && ahead > 0 && Math.hypot(dx, dy) < half + 1.8) game.nibble(creature);
     return;
   }
   const inMouth = ahead > half * 0.6 && ahead < half + 1 + creature.r && Math.abs(side) < mouth + creature.r * 0.4;

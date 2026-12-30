@@ -100,7 +100,7 @@ export class View {
     const { builder, defs } = this.game;
     let matrix = this.gridPose();
     for (let i = 1; i < builder.path.length; i++) {
-      const index = defs[builder.path[i - 1]].cells.findIndex((cell) => cell?.sub === builder.path[i]);
+      const index = builder.trail[i - 1];
       const cell = defs[builder.path[i - 1]].cells[index];
       if (!cell) break;
       const middle = (GRID - 1) / 2;
@@ -253,6 +253,11 @@ export class View {
       case "eat":
         this.burst(event.x, event.y, 0.5, [INK.paper, CORES.P.ink], 7, 3.5, 0.15);
         this.ring(event.x, event.y, event.r * 1.6, INK.paper, 0.22);
+        break;
+      case "bite":
+        this.burst(event.x, event.y, 1.6, [0xb8c2d2, INK.paper, CORES.S.ink], 34, 9, 0.38);
+        this.ring(event.x, event.y, 4.5, INK.paper, 0.35);
+        this.shake = 0.5;
         break;
       case "kill":
         this.burst(event.x, event.y, 0.4, [INK.black, INK.paper, INK.danger], 9, 4.5, 0.16);
@@ -452,7 +457,7 @@ export class View {
     const lift = cell ? (cell.part === "belt" ? 0.12 : 0.72) : 0.05;
     factory.drawCursor(matrix, builder.x, builder.y, lift, INK.paper);
     const held = hand !== "belt" || !cell;
-    if (held && !builder.drag && !(cell && hand.startsWith("sub"))) factory.drawGhost(matrix, hand, builder.x, builder.y, cell && cell.part !== "sub" ? cell.d : builder.guess(), lift + 0.12 + Math.sin(this.time * 5) * 0.05);
+    if (held && builder.fits(hand) && !builder.drag && !(cell && hand.startsWith("sub"))) factory.drawGhost(matrix, hand, builder.x, builder.y, cell && cell.part !== "sub" ? cell.d : builder.guess(), lift + 0.12 + Math.sin(this.time * 5) * 0.05);
   }
 
   drawCreatures() {
@@ -474,8 +479,9 @@ export class View {
       const bob = still ? 0 : Math.abs(Math.sin(pace)) * 0.12;
       if (creature.type === "storm") {
         const height = edible ? 2.2 : 6.2;
-        this.creatures.storm.add(pose(x, height + Math.sin(this.time) * 0.3, y, Math.sin(this.time * 0.2) * 0.4, r, r * (creature.state === "retreat" ? 0.6 : 1), r), accent, tint, strength);
-        if (edible) this.factory.swarms.tag.add(pose(x, height + r * 0.75, y, Math.PI / 2, 3));
+        const gulp = creature.bite > 0.9 ? 1 + Math.sin(this.time * 50) * 0.12 : 1;
+        this.creatures.storm.add(pose(x, height + Math.sin(this.time) * 0.3, y, Math.sin(this.time * 0.2) * 0.4, r * gulp, r * (creature.state === "retreat" ? 0.6 : 1), r / gulp), accent, tint, strength);
+        if (edible) this.factory.swarms.tag.add(pose(x, height + r * 0.75, y, Math.PI / 2, 1.9));
         else this.drawHealth(creature, height + r);
         continue;
       }
@@ -547,6 +553,13 @@ export class View {
     this.aim(); // the last frame drawn may be out of date
     this.pointer.setFromCamera(point, this.camera);
     return this.pointer.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -height), new THREE.Vector3());
+  }
+
+  // Where a spot in the world is on screen, from -1 to 1 each way with up positive.
+  onScreen(x, height, y) {
+    this.aim();
+    const point = new THREE.Vector3(x, height, y).project(this.camera);
+    return { x: point.x, y: point.y };
   }
 
   groundAt(px, py) {

@@ -240,3 +240,72 @@ test("a crowd can't land all its hits at once", () => {
   for (let i = 0; i < 10; i++) game.hurt(5, "Wasp");
   assert.equal(game.hp, 95);
 });
+
+test("a factory can't be put inside itself, and the right copy opens", () => {
+  const game = driving(4);
+  reach(game, "county");
+  game.pool["sub:1"] = 2;
+  game.openFactory("sub:1");
+  const { builder } = game;
+  builder.setCursor(3, 3), builder.press(), builder.release();
+  assert.equal(builder.cell.part, "sub");
+  builder.press(), builder.release();
+  assert.deepEqual([builder.def.id, builder.trail], ["1", [at(3, 3)]]);
+  builder.hold("sub:1");
+  for (let i = 0; i < 25; i++) builder.setCursor(i % 5, Math.floor(i / 5)), builder.remove(), builder.hold("sub:1"), builder.press(), builder.release();
+  assert.ok(!builder.def.cells.some((cell) => cell?.part === "sub"), "it owns itself");
+  builder.leave();
+  assert.deepEqual([builder.x, builder.y], [3, 3]);
+  game.resume();
+  run(game, 120);
+});
+
+test("a Shareholder Chute takes a cut of a line, and all of it when the line is stuck", () => {
+  const defs = { a: createDef("a", "A", 1) };
+  line(defs.a, [0, 0, 2], [0, 1, 2, "dividend"], [0, 2, 3]);
+  const count = (open) => {
+    const seen = { fired: 0, cut: 0 };
+    const factory = new Factory(defs, "a");
+    const env = { dock: () => open && ++seen.fired > 0, sink: () => ++seen.cut > 0, spill() {} };
+    for (let i = 0; i < 2400; i++) {
+      if (i % 40 === 0) factory.feed(raw("F"), env);
+      factory.tick(env);
+    }
+    return seen;
+  };
+  const flowing = count(true);
+  assert.ok(Math.abs(flowing.fired - flowing.cut) <= 1 && flowing.fired > 20, JSON.stringify(flowing));
+  const stuck = count(false);
+  assert.ok(stuck.cut > 50 && !stuck.fired, JSON.stringify(stuck));
+});
+
+test("the last thing on the menu stays within reach, and takes several bites", () => {
+  const game = driving(3);
+  reach(game, "finale");
+  game.steer(-1, 0);
+  let furthest = 0;
+  for (let i = 0; i < 60 * 40; i++) {
+    game.hp = 100;
+    if (i % 400 === 0) game.steer(Math.cos(i), Math.sin(i));
+    game.step();
+    const storm = game.creatures.find(({ kind }) => kind.boss);
+    if (!storm) break;
+    if (i > 300) furthest = Math.max(furthest, Math.hypot(storm.x - game.player.x, storm.y - game.player.y));
+  }
+  assert.ok(furthest < 26, `it got ${furthest.toFixed()} away`);
+  const again = driving(3);
+  reach(again, "finale");
+  const storm = again.creatures.find(({ kind }) => kind.boss);
+  for (let i = 0; i < 4; i++) again.nibble(storm);
+  assert.equal(again.mode, "drive");
+  again.nibble(storm);
+  assert.equal(again.mode, "won");
+});
+
+test("a folded company is named after what it makes now", () => {
+  const game = driving(4);
+  for (let i = 0; i < 500; i++) (game.stats.fired.F ??= { product: raw("F"), count: 0 }).count++;
+  game.defs[1].cells[at(2, 1)] = { part: "brand", d: 2 };
+  game.defs[1].version++;
+  assert.match(game.companyName(), /^Designer Protein/);
+});

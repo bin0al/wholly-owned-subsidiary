@@ -162,6 +162,15 @@ export class Factory {
           slot.item = null;
           cell.worked = 10;
         }
+      } else if (part.cut) {
+        // One for the shareholders, one for the line. What can't move on is theirs as well.
+        if (!cell.turn && this.send(cell, cell.d, slot.item, env)) cell.turn = 1;
+        else {
+          env.sink(part.cut, slot.item);
+          cell.turn = 0;
+          cell.worked = 10;
+        }
+        slot.item = null;
       } else if (cell.part === "split") {
         const outs = exits(cell);
         for (let i = 0; i < 3; i++) {

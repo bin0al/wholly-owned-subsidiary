@@ -8,6 +8,7 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -29,6 +30,19 @@ const fail = (message) => {
   console.error(message);
   process.exit(1);
 };
+
+// Windows can hold on to a file for a moment after someone else has touched it.
+async function patiently(work) {
+  for (let tries = 0; ; tries++) {
+    try {
+      return work();
+    } catch (error) {
+      if (!["EPERM", "EBUSY", "EACCES"].includes(error.code) || tries > 40) throw error;
+      await sleep(50);
+    }
+  }
+}
+const forget = () => patiently(() => rmSync(sessionFile, { force: true }));
 
 const commands = {
   async start() {
@@ -56,7 +70,9 @@ const commands = {
     try {
       await ask("stop", [], true);
     } catch {}
-    rmSync(sessionFile, { force: true });
+    // The game deletes its own session file on the way out.
+    for (let i = 0; i < 40 && existsSync(sessionFile); i++) await sleep(50);
+    await forget();
     if (quiet !== true) console.log("stopped");
   },
   async sim() {
@@ -92,7 +108,7 @@ async function ask(what, steps = [], quiet = false) {
     if (quiet) return { lines: [] };
     fail("No game is running. Use: play start");
   }
-  const { port } = JSON.parse(readFileSync(sessionFile, "utf8"));
+  const { port } = await patiently(() => JSON.parse(readFileSync(sessionFile, "utf8")));
   let reply;
   try {
     const response = await fetch(`http://127.0.0.1:${port}/`, { method: "POST", body: JSON.stringify({ what, steps }), signal: AbortSignal.timeout(110_000) });
@@ -201,7 +217,7 @@ async function serve() {
       navigator.getGamepads = () => [window.fakePad];
     });
   const quit = async (code) => {
-    rmSync(sessionFile, { force: true });
+    await forget().catch(() => {});
     await browser.close().catch(() => {});
     site.process.kill();
     process.exit(code);
@@ -294,7 +310,7 @@ async function serve() {
       });
     });
   });
-  server.listen(0, "127.0.0.1", () => writeFileSync(sessionFile, JSON.stringify({ port: server.address().port, pid: process.pid })));
+  server.listen(0, "127.0.0.1", () => patiently(() => writeFileSync(sessionFile, JSON.stringify({ port: server.address().port, pid: process.pid }))));
 }
 
 function measure(results) {
@@ -302,13 +318,15 @@ function measure(results) {
   const reached = {};
   const parts = {};
   const killers = {};
-  for (const { mode, killer, levels, picks } of results) {
+  for (const { mode, killer, levels, offers } of results) {
     for (const [level, seconds] of levels) (reached[level] ??= []).push(seconds);
-    for (const part of new Set(picks)) {
-      parts[part] ??= { runs: 0, wins: 0 };
-      parts[part].runs++;
-      if (mode === "won") parts[part].wins++;
-    }
+    // Bots pick at random, so taken against passed up is a fair comparison. Runs with it against runs without isn't: long runs have more of everything.
+    for (const { tier, part, passed } of offers)
+      for (const card of [part, ...passed]) {
+        const row = ((parts[`${tier} ${card}`] ??= { taken: [0, 0], passed: [0, 0] })[card === part ? "taken" : "passed"]);
+        row[0]++;
+        if (mode === "won") row[1]++;
+      }
     if (mode === "dead") killers[killer] = (killers[killer] || 0) + 1;
   }
   const row = (object, text) => Object.fromEntries(Object.entries(object).sort().map(([key, value]) => [key, text(value)]));
@@ -322,7 +340,7 @@ function measure(results) {
     medianBare: middle(results.map(({ bare }) => bare)),
     killers,
     secondsToReach: row(reached, (times) => `${middle(times)} (${times.length} runs)`),
-    winRateWithPart: row(parts, ({ runs, wins }) => `${(wins / runs).toFixed(2)} (${runs} runs)`),
+    winRateTakenOrPassedUp: row(parts, ({ taken, passed }) => [taken, passed].map(([offers, wins]) => `${(wins / Math.max(1, offers)).toFixed(2)} of ${offers}`).join(" | ")),
   };
 }
 

@@ -15,6 +15,6 @@ for (const seed of workerData.seeds) {
     shots: stats.shots,
     wasted: +(stats.spilledMass / Math.max(1, stats.swallowedMass)).toFixed(2),
     bare: +game.ground.bareShare().toFixed(2),
-    picks: stats.picks,
+    offers: stats.offers,
   });
 }

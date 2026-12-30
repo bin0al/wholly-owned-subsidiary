@@ -167,7 +167,7 @@ export const parts = {
   ice: body(LAYERS.ice.ink, ...[0, 1, 2].map((i) => piece(box(0.58, 0.09, 0.09), 0x3d8fb0, { at: [-0.06, 0.59, 0], turn: [0, (i * Math.PI) / 3, 0] }))),
   bundle: body(carton, piece(box(0.44, 0.05, 0.44), boardDark, { at: [-0.06, 0.57, 0] }), ...[-1, 1].flatMap((s) => [piece(box(0.44, 0.03, 0.2), board, { at: [-0.06, 0.62, s * 0.31], turn: [s * 0.5, 0, 0] })])),
   repair: () => shape([piece(box(0.92, 0.42, 0.92), hull, { at: [0, 0.21, 0] }), piece(box(0.6, 0.08, 0.2), paper, { at: [0, 0.45, 0] }), piece(box(0.2, 0.08, 0.6), paper, { at: [0, 0.45, 0] })]),
-  dividend: () => shape([piece(box(0.92, 0.36, 0.92), black, { at: [0, 0.18, 0] }), piece(tube(0.4, 0.22, 0.26, 4), 0x44414b, { at: [0, 0.46, 0], turn: [0, Math.PI / 4, 0] }), piece(tube(0.17, 0.17, 0.12, 12), 0xffffff, { at: [0, 0.56, 0] }), piece(box(0.05, 0.14, 0.2), black, { at: [0, 0.58, 0] })]),
+  dividend: body(black, piece(box(0.6, 0.06, 0.6), 0x44414b, { at: [-0.06, 0.56, 0] }), piece(tube(0.2, 0.2, 0.12, 12), 0xffffff, { at: [-0.06, 0.6, 0] }), piece(box(0.05, 0.14, 0.24), black, { at: [-0.06, 0.62, 0] })),
   sub: () => shape([
     piece(box(0.98, 0.08, 0.98), hullDark, { at: [0, 0.04, 0] }),
     piece(box(0.86, 0.03, 0.86), 0xc9cdd6, { at: [0, 0.09, 0] }),

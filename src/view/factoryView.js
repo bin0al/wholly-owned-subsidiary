@@ -40,9 +40,11 @@ export class FactoryView {
         const flow = cell.slots[0].item && cell.slots[0].t >= PARTS.belt.time ? 0 : drift * 0.5;
         for (const step of [-0.25, 0.25]) swarms.chevron.add(within(matrix, x + Math.cos(a) * (step + flow - 0.25 + 0.12), 0, z + Math.sin(a) * (step + flow - 0.25 + 0.12), a, 1, 1, 1, here));
       } else if (part === "sub") {
-        swarms.sub.add(within(matrix, x, 0, z, a, 1, 1 + cell.worked * 0.03, 1, here));
+        // The whole tile hops when a crate ships, belts and all.
+        const hop = Math.sin((cell.worked / 10) * Math.PI) * 0.1;
+        swarms.sub.add(within(matrix, x, hop, z, a, 1, 1, 1, here));
         const inner = pool[depth * 2 + 1];
-        within(matrix, x, 0.105, z, a, 0.84 / GRID, 0.84 / GRID, 0.84 / GRID, inner);
+        within(matrix, x, 0.105 + hop, z, a, 0.84 / GRID, 0.84 / GRID, 0.84 / GRID, inner);
         if (depth < 3) this.drawFactory(cell.nested, inner.clone(), depth + 1);
       } else {
         const stamp = cell.worked > 0 ? 1 - Math.sin((cell.worked / 10) * Math.PI) * 0.22 : 1;

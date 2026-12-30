@@ -15,7 +15,7 @@ export const CREATURES = {
   stag: { name: "Stag", home: 2, r: 0.85, hp: 150, speed: 8.8, damage: 12, edible: [2, 5], pack: ["P", "P", "F", "S"], ai: "hop" },
   oak: { name: "Concerned Oak", home: 2, r: 1.15, hp: 420, speed: 1.7, damage: 16, edible: [2, 6], pack: ["F", "F", "S", "F"], crates: 3, ai: "chase" },
   bear: { name: "Bear", home: 2, r: 1.2, hp: 520, speed: 4.7, damage: 20, edible: [2, 7], pack: ["P", "P", "P", "P"], crates: 2, ai: "chase" },
-  storm: { name: "Local Thunderstorm", home: 2, r: 4.2, hp: 2600, speed: 2.7, damage: 16, edible: [2, 7], pack: ["S", "S", "S", "S"], crates: 6, ai: "storm", air: true, boss: true },
+  storm: { name: "Local Thunderstorm", home: 2, r: 4.2, hp: 2600, speed: 2.7, damage: 16, edible: [2, 7], pack: ["S", "S", "S", "S"], crates: 6, helpings: 5, ai: "storm", air: true, boss: true },
 };
 
 // What turns up at each level: [creature, seconds between arrivals, most alive at once].

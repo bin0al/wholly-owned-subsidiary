@@ -2,6 +2,18 @@
 
 Newest first. Log choices that shape the game or would be awkward to undo, not every small one. When a decision is replaced, leave the old entry and link the new one.
 
+## 2026-12-30: What the first critic and playtest changed
+
+- The Shareholder Chute takes every second thing and passes the rest on, and takes everything when the line is stuck. As a dead end it cost a whole weapon line: 35% wins when always taken, 61% when never. Rejected: paying more, which leaves the trap in place.
+- The last storm runs, stays within reach, keeps throwing lightning and takes five bites. It used to be one bite, either at once or after a long search.
+- A factory only fits inside a bigger size class. Inside itself it never ends.
+- A company is named after the most valuable thing it makes when it's folded, not the thing it has fired most.
+- Waste tumbles over the side where you can see it. Before, the closing report was the first you heard of it.
+- After a hit there's a short moment when nothing else can land one, so a swarm can't take half the hull at once.
+- An unplaced machine can be swapped for another offer.
+
+To undo: each is a few lines. The rules among them have tests.
+
 ## 2026-12-30: Game logic runs without a browser
 
 Why: `src/sim/` never touches the DOM, the clock or `Math.random`, so bots can play whole runs in Node in seconds and the same seed always gives the same game.

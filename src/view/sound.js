@@ -139,6 +139,10 @@ export class Sound {
         this.streak = now - (this.last.eat ?? 0) < 0.8 ? Math.min(9, this.streak + 1) : 0;
         if (this.ready("eat", 0.05)) this.beep(note(84 + [0, 2, 4, 7, 9, 12, 14, 16, 19, 21][this.streak]), 0.07, { type: "square", gain: 0.05 });
         break;
+      case "bite":
+        this.noise(0.35, { pitch: 300, gain: 0.6, type: "lowpass" });
+        this.beep(note(72 + event.left * -3 + 12), 0.4, { type: "triangle", gain: 0.12, to: note(60) });
+        break;
       case "gather":
         if (this.ready("gather", 0.05)) this.beep(note(79), 0.06, { gain: 0.06, to: note(86) });
         break;

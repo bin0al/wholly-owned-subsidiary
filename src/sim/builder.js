@@ -9,6 +9,7 @@ export class Builder {
     this.defs = defs;
     this.pool = pool; // spare parts: { fry: 1, "sub:1": 1 }
     this.path = [topId]; // which factory we're looking at, outermost first
+    this.trail = []; // the tile each one after the first was opened from
     this.x = 2;
     this.y = 2;
     this.hand = "belt";
@@ -33,6 +34,12 @@ export class Builder {
 
   count(part) {
     return FREE_PARTS.includes(part) ? Infinity : this.pool[part] || 0;
+  }
+
+  // A factory only fits inside a bigger one. Otherwise it could own itself.
+  fits(hand) {
+    const [part, sub] = hand.split(":");
+    return part !== "sub" || this.defs[sub].tier < this.def.tier;
   }
 
   hold(part) {
@@ -111,7 +118,7 @@ export class Builder {
 
   put(hand, d) {
     const [part, sub] = hand.split(":");
-    if (!this.count(hand)) return false;
+    if (!this.count(hand) || !this.fits(hand)) return false;
     this.take();
     if (!FREE_PARTS.includes(hand)) {
       this.pool[hand]--;
@@ -148,7 +155,7 @@ export class Builder {
   enter() {
     if (this.cell?.part !== "sub") return false;
     this.path.push(this.cell.sub);
-    this.back = { x: this.x, y: this.y };
+    this.trail.push(at(this.x, this.y));
     this.x = 2;
     this.y = 2;
     this.refresh();
@@ -158,7 +165,9 @@ export class Builder {
   leave() {
     if (this.path.length === 1) return false;
     this.path.pop();
-    Object.assign(this, this.back || {});
+    const from = this.trail.pop();
+    this.x = from % GRID;
+    this.y = Math.floor(from / GRID);
     this.refresh();
     return true;
   }

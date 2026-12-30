@@ -57,12 +57,23 @@ export function hitDamage(product) {
   return base * (1 + SHOT.perLayer * product.layers);
 }
 
-export function describe(product) {
+export function describe(product, words = 3, packed = false) {
   if (product.type === "core") return CORES[product.kind].name;
-  if (product.type === "layer") return `${LAYERS[product.op].adjective} ${describe(product.inner)}`;
-  const names = [...new Set(product.items.map(describe))];
+  if (product.type === "layer") return adjectives(product, words, packed);
+  if (packed) return `${product.items.length}-Pack`;
+  const names = [...new Set(product.items.map((item) => describe(item, 2, true)))];
   if (names.length === 1) return `${product.items.length}-Pack of ${names[0]}`;
   return `Assorted ${product.items.length}-Pack`;
+}
+
+// Repeats are counted, and a long list is cut short: the picture shows the rest.
+function adjectives(product, most, packed) {
+  const { ops, heart } = peel(product);
+  const runs = [];
+  for (const op of ops) runs.at(-1)?.op === op ? runs.at(-1).times++ : runs.push({ op, times: 1 });
+  const said = runs.map(({ op, times }) => `${["", "", "Double-", "Triple-"][times] ?? "Very "}${LAYERS[op].adjective}`);
+  if (said.length > most) said.splice(most - 1, said.length, "Etc.");
+  return `${said.join(" ")} ${describe(heart, most, packed)}`;
 }
 
 // Layers from the outside in, then what they surround.
