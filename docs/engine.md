@@ -30,3 +30,9 @@ Add one line each time something behaves differently than expected: what happene
 - Two harness sessions at once need different `PLAY_SESSION` names.
 - Frame times measured with `readPixels` swing between 7 and 18 ms for the same scene as the graphics card changes speed. Compare against the old version in turns, more than once, before blaming a change.
 - `play stop` closes the browser, so take the screenshots first.
+- A number passed from vertex to pixel is blended on the way. The river marks each point wild, harmless or frozen with 0, 1 or 2, and in any other order a strip of ice appeared between the other two.
+- A generator is a slow way to look things up thousands of times a tick. `near` returns a plain array, and runs went twice as fast. `Math.hypot` is slow too; compare squares in anything that runs that often.
+- Nested factories multiply: two levels in runs 16 ticks for each of ours. An empty tile has to cost nothing, so `Factory.tick` skips it before calling `step`.
+- Bots stop the clock while they try out machines. `play busy` leaves those frames out, or a level-up looks like a stall of a second.
+- Checkpoints only build forward from a new game, so `play goto` reloads the page first.
+- On Windows, a script outside the repository has to import the game by `file:///` address.

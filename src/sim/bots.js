@@ -61,33 +61,53 @@ function chase(player, thing, cos, sin) {
   return (dx * cos + dy * sin) / (Math.hypot(dx, dy) || 1);
 }
 
-// Tries the new part on every cell of the top factory and keeps the best.
+// Tries the new part on every cell where it could go and keeps the best.
 export function build(game, rng) {
   const { builder } = game;
   for (const part of Object.keys(game.pool)) {
     while (game.pool[part] > 0) {
       let best = null;
       let bestScore = -Infinity;
-      const before = JSON.stringify(builder.def.cells);
-      for (let i = 0; i < GRID * GRID; i++) {
-        const cell = builder.def.cells[i];
-        if (!cell || cell.part !== "belt") continue;
-        const spare = { ...builder.def, cells: JSON.parse(before) };
-        builder.setCursor(i % GRID, Math.floor(i / GRID));
-        spare.cells[i] = builder.shaped(part);
-        const report = survey({ ...game.defs, [spare.id]: spare }, spare.id, 10);
-        let score = rng.next() * 2 + Math.min(report.repair, 3) + report.dividend * 0.2;
-        // A chute earns nothing on a line that moves, so look at the one that backs up when the hull is full.
-        if (part === "dividend") score += survey({ ...game.defs, [spare.id]: spare }, spare.id, 10, { full: true }).dividend;
-        for (const side of report.fired) for (const { product, rate } of side || []) score += rate * product.price;
-        if (score > bestScore) [best, bestScore] = [i, score];
+      for (const trail of part === "mail" ? floors(game.defs, game.topId) : [[]]) {
+        visit(builder, trail);
+        const { def } = builder;
+        for (let i = 0; i < GRID * GRID; i++) {
+          if (def.cells[i]?.part !== "belt") continue;
+          builder.setCursor(i % GRID, Math.floor(i / GRID));
+          const cells = [...def.cells];
+          cells[i] = builder.shaped(part);
+          const defs = { ...game.defs, [def.id]: { ...def, cells } };
+          const score = judge(game, survey(defs, game.topId, 10)) * (1 + rng.next() * 0.05) + (part === "dividend" ? survey(defs, game.topId, 10, { full: true }).dividend : 0);
+          if (score > bestScore) [best, bestScore] = [{ trail, i }, score];
+        }
+        while (builder.leave());
       }
       if (best === null) return;
+      visit(builder, best.trail);
       builder.hand = part;
-      builder.setCursor(best % GRID, Math.floor(best / GRID));
+      builder.setCursor(best.i % GRID, Math.floor(best.i / GRID));
       builder.press();
       builder.release();
+      while (builder.leave());
     }
+  }
+}
+
+// Firepower, and what's mended makes it last longer.
+function judge(game, report) {
+  const fire = report.fired.flatMap((side) => side || []).reduce((sum, { product, rate }) => sum + product.price * rate, 0);
+  return (fire + 1) * (1 + 0.25 * Math.min(4, game.worth("repair", report.repair)));
+}
+
+// The way in to every different factory, as the tiles to open one after another.
+export function floors(defs, id, trail = [], seen = new Set([id])) {
+  return [trail, ...defs[id].cells.flatMap((cell, i) => (cell?.part === "sub" && !seen.has(cell.sub) ? floors(defs, cell.sub, [...trail, i], seen.add(cell.sub)) : []))];
+}
+
+function visit(builder, trail) {
+  for (const i of trail) {
+    builder.setCursor(i % GRID, Math.floor(i / GRID));
+    builder.enter();
   }
 }
 

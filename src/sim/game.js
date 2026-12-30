@@ -2,7 +2,7 @@
 // and the bots all drive it through press, release, steer and tick.
 import { CREATURES } from "../data/creatures.js";
 import { CARD_PARTS, CORES, LAYERS, PARTS } from "../data/parts.js";
-import { CRATE, DOCK, FOLD_SCALE, FOLD_TICKS, GRID, GROWTH, HULL, LEVELS, MOWN_GROWTH, ROOTS, SCORES, SHOT, TICK } from "../data/tuning.js";
+import { CRATE, DOCK, FOLD_SCALE, FOLD_TICKS, GRID, GROWTH, HULL, IMPATIENCE, LEVELS, MOWN_GROWTH, POST, ROOTS, SCORES, SHOT, TICK } from "../data/tuning.js";
 import { createRng } from "./rng.js";
 import { Ground, BARE, GRASS, FLOWER, BUSH, FENCE, ROOT, WATER } from "./ground.js";
 import { Factory, createDef, ration, at, survey } from "./factory.js";
@@ -34,6 +34,7 @@ export class Game {
     this.tier = 1;
     this.level = 1;
     this.growth = 0;
+    this.levelled = 0; // when this level began, in ticks at the wheel
     this.hp = HULL.hp;
     this.held = new Set();
     this.stick = { x: 0, y: 0 };
@@ -262,13 +263,20 @@ export class Game {
     this.openFactory(part);
   }
 
+  // 1 at first, and rising once a level has gone on too long.
+  get impatience() {
+    const late = (this.stats.ticks - this.levelled) / 60 - IMPATIENCE.after;
+    return 1 + Math.max(0, late) / IMPATIENCE.double;
+  }
+
   grow(amount) {
-    this.growth += amount;
+    this.growth += amount * this.impatience;
   }
 
   levelUp() {
     if (this.level === LEVELS) return this.fold();
     this.growth -= this.need;
+    this.levelled = this.stats.ticks;
     this.level++;
     const now = this.tier * (LEVELS + 1) + this.level;
     this.news = Object.values(CREATURES)
@@ -284,6 +292,7 @@ export class Game {
   fold() {
     this.growth = this.need === Infinity ? 0 : Math.max(0, this.growth - this.need);
     this.merging = false;
+    this.levelled = this.stats.ticks;
     const inside = this.topId;
     this.defs[inside].name = this.companyName();
     const id = String(this.tier + 1);
@@ -350,7 +359,7 @@ export class Game {
 
   fire(side, lane, product) {
     const key = side * 10 + lane;
-    if (this.tick < (this.docks[key] || 0) || !this.launch(side, lane, product)) return false;
+    if (this.tick < (this.docks[key] || 0) || !this.launch(side, lane, product, DOCK.range)) return false;
     this.docks[key] = this.tick + DOCK.cooldown;
     return true;
   }
@@ -358,16 +367,16 @@ export class Game {
   // Direct mail leaves by any hatch on its side, whichever factory it was posted in. The front is still for eating.
   post(side, product) {
     side ||= 2;
-    if (this.tick < (this.posts[side] || 0) || !this.launch(side, this.posted % GRID, product)) return false;
-    this.posts[side] = this.tick + DOCK.post;
+    if (this.tick < (this.posts[side] || 0) || !this.launch(side, this.posted % GRID, product, POST.range, POST.reach)) return false;
+    this.posts[side] = this.tick + POST.every;
     this.posted++;
     return true;
   }
 
-  launch(side, lane, product) {
+  launch(side, lane, product, range, reach = 1) {
     const { player, half } = this;
     const facing = player.a + side * (Math.PI / 2);
-    const target = this.targetFor(side, facing);
+    const target = this.targetFor(side, facing, range);
     if (!target) return false;
     // Where on the hull's edge this lane comes out, in the hull's own frame.
     const slide = ((lane + 0.5) / GRID - 0.5) * 1.72 * half;
@@ -377,7 +386,7 @@ export class Game {
     const lead = Math.hypot(target.x - x, target.y - y) / SHOT.speed;
     const speed = target.state !== "walk" || target.frozen > 0 || target.flow ? 0 : target.kind.speed * 0.5;
     const aim = Math.atan2(target.y + Math.sin(target.a) * speed * lead - y, target.x + Math.cos(target.a) * speed * lead - x);
-    shoot(this, product, x, y, aim);
+    shoot(this, product, x, y, aim, { reach });
     const fired = (this.stats.fired[product.id] ??= { product, count: 0 });
     fired.count++;
     this.stats.shots++;
@@ -385,15 +394,16 @@ export class Game {
     return true;
   }
 
-  targetFor(side, facing) {
+  targetFor(side, facing, range) {
     if (this.targetTick !== this.tick) {
       this.targetTick = this.tick;
       this.targets = {};
     }
-    if (side in this.targets) return this.targets[side];
+    const key = side + range * 10;
+    if (key in this.targets) return this.targets[key];
     const { player } = this;
     let best = null;
-    let bestFar = DOCK.range + this.half;
+    let bestFar = range + this.half;
     for (const creature of near(this, player.x, player.y, bestFar)) {
       if (!isTarget(this, creature) || !creature.kind.damage) continue;
       const dx = creature.x - player.x;
@@ -409,7 +419,7 @@ export class Game {
       if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > DOCK.arc + width) continue;
       [best, bestFar] = [creature, far];
     }
-    return (this.targets[side] = best);
+    return (this.targets[key] = best);
   }
 
   // Goods made at any depth count in the units of the hull we're driving.
@@ -428,7 +438,7 @@ export class Game {
       return true;
     }
     if (this.need === Infinity) return false; // nothing left to grow into
-    this.grow(this.worth(kind, value));
+    this.grow(Math.min(this.worth(kind, value), this.need * SCORES.payout));
     this.emit("dividend", { amount: value });
     return true;
   }
@@ -512,7 +522,7 @@ export class Game {
   damage(creature, amount, quiet = false) {
     if (creature.gone) return;
     if (creature.state === "asleep") return this.wake(creature);
-    creature.hp -= amount;
+    creature.hp -= creature.boss && this.level === LEVELS ? amount * this.impatience : amount;
     if (!quiet) creature.flash = 5;
     if (creature.hp > 0) return;
     if (creature.flow) {
@@ -754,6 +764,8 @@ export class Game {
       goose: () => (jump(1, 7), spawn(this, "goose", this.player.x + 9, this.player.y)),
       fold: () => (jump(1, 7), (this.growth = this.need), this.levelUp()),
       county: () => jump(2, 1),
+      // The machines that only turn up once you own a factory.
+      cards: () => (jump(2, 1), (this.growth = this.need), this.levelUp(), (this.cards = CARD_PARTS.filter((part) => PARTS[part].from))),
       storm: () => (jump(2, 5), spawn(this, "storm", this.player.x + 12, this.player.y)),
       weather: () => (jump(2, 7), spawn(this, "storm", this.player.x + 16, this.player.y)),
       merger: () => (jump(2, 7), this.levelUp()),

@@ -25,7 +25,7 @@ Checks:
 - [ ] Bots finish runs without errors, a whole run stays between 8 and 14 minutes for the bot, and taken-or-passed-up win rates stay within 12 points for every machine
 - [ ] The busiest moment of class three holds 60 frames a second at 1920x1080 (`play smoke` only covers the opening, so measure this one from a checkpoint)
 
-State: not started. Milestones 0 and 1 are done and live, and so are the fixes from the player's first runs.
+State: built, and being checked. Milestones 0 and 1 are done and live, and so are the fixes from the player's first runs.
 
 What those runs said, to protect while building this:
 
@@ -34,7 +34,7 @@ What those runs said, to protect while building this:
 - It took a few tries to win, and that was fine. The layout was only changed mid-fight once, to add a Warranty Desk. A third size class could give more reasons to.
 - The sound and the gamepad both work well as they are.
 
-Next step: let `fold()` in `src/sim/game.js` run a second time. It assumes class two is the last in `GROWTH`, `WAVES`, `GROUND`, `HULLS` in the HUD, and `nibble`, which ends the run.
+Next step: `game-critic` on every check above, then publish.
 
 Left over from Milestone 1, none of it blocking:
 
@@ -45,8 +45,10 @@ Left over from Milestone 1, none of it blocking:
 
 Good to know:
 
-- `play goto bench` hands you every machine; `goto goose`, `fold`, `county`, `storm` and `finale` jump ahead; `play drive FRAMES` lets a bot play on, and after `start --pad` it only has the gamepad.
-- `play sim` prints win rates for each machine when taken and when passed up. `--always PART` and `--never PART` fix the choice instead; give those at least 200 runs each, or chance swamps the difference.
+- `play goto NAME` starts a fresh game and jumps ahead. First class: `bench` (every machine in the tray), `wasps`, `goose`, `fold`. Second: `county`, `cards` (the three machines that need crates), `storm`, `weather` (the storm as the last fight of its class), `merger` (the second fold). Third: `region`, `river` (beside it), `hill`, `finale` (at the wet end of the river).
+- `play drive FRAMES` lets a bot play on, and after `start --pad` it only has the gamepad.
+- `play busy [PLACE...]` finds the most crowded eight seconds after each checkpoint and times every frame of them at 1920x1080.
+- `play sim` prints win rates for each machine when taken and when passed up, and how far chance alone could move the gap. With fewer than 400 runs that's more than 12 points for most machines. `--always PART` and `--never PART` fix the choice instead; give those at least 200 runs each, or chance swamps the difference.
 - `blind-playtester` can only send its report if its guard lets `SubagentHandback` through. If the report never arrives, give a different kind of agent the same brief.
 
 ## Next

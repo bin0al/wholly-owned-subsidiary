@@ -361,13 +361,25 @@ export function hashCreatures(creatures) {
   return hash;
 }
 
-export function* near(game, x, y, radius) {
-  for (let cx = Math.floor((x - radius) / CELL); cx <= Math.floor((x + radius) / CELL); cx++)
-    for (let cy = Math.floor((y - radius) / CELL); cy <= Math.floor((y + radius) / CELL); cy++) {
+// Called several times a tick for every shot and creature, so it's plain on purpose.
+export function near(game, x, y, radius) {
+  const found = [];
+  const left = Math.floor((x - radius) / CELL);
+  const right = Math.floor((x + radius) / CELL);
+  const top = Math.floor((y - radius) / CELL);
+  const bottom = Math.floor((y + radius) / CELL);
+  for (let cx = left; cx <= right; cx++)
+    for (let cy = top; cy <= bottom; cy++) {
       const bucket = game.hash.get(cx * 4096 + cy);
-      if (bucket) for (const creature of bucket) if (!creature.gone) yield creature;
+      if (bucket) for (const creature of bucket) if (!creature.gone) found.push(creature);
     }
-  for (const big of game.bulk) if (!big.gone && Math.hypot(big.x - x, big.y - y) < radius + big.r) yield big;
+  for (const big of game.bulk) {
+    const dx = big.x - x;
+    const dy = big.y - y;
+    const reach = radius + big.r;
+    if (dx * dx + dy * dy < reach * reach && !big.gone) found.push(big);
+  }
+  return found;
 }
 
 function separate(game, creature) {

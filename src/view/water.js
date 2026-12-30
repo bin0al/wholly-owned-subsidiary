@@ -16,7 +16,7 @@ export class Water {
       instanced: false,
       extraVertex: "attribute vec4 flow;\nvarying vec4 vFlow;\nvarying vec2 vSpot;",
       extraFragment: `
-        varying vec4 vFlow; // across from -1 to 1, along, half the width, and 1 for frozen or 2 for harmless
+        varying vec4 vFlow; // across from -1 to 1, along, half the width, and 1 for harmless or 2 for frozen, in that order so no edge between two passes through the third
         varying vec2 vSpot;
         float wh( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
         float wn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( wh( i ), wh( i + vec2( 1, 0 ) ), f.x ), mix( wh( i + vec2( 0, 1 ) ), wh( i + vec2( 1, 1 ) ), f.x ), f.y ); }
@@ -30,7 +30,7 @@ export class Water {
         // Frozen stretches stand still, and crack.
         float crack = abs( wn( vSpot * 1.3 ) - 0.5 );
         vec3 ice = crack < 0.025 ? ${colour(0x3d8fb0)} : ${colour(LAYERS.ice.ink)};
-        vec3 deep = vFlow.w > 0.5 && vFlow.w < 1.5 ? ice : water;
+        vec3 deep = vFlow.w > 1.5 ? ice : water;
         // The bank is red while it can hurt you, then paper like any other edge.
         vec3 edge = vFlow.w > 0.5 ? ${colour(INK.paper)} : ${colour(INK.danger)};
         diffuseColor.rgb = bank < 0.2 ? edge : bank < 0.34 ? ${colour(INK.paper)} : deep;
@@ -77,7 +77,7 @@ export class Water {
       this.flow.setXYZW(at, -edge, along, reach, frozen);
       this.flow.setXYZW(at + 1, edge, along, reach, frozen);
     };
-    const calm = (node) => (node.frozen > 0 ? 1 : river.tame(node) && river.swollen(nodes.indexOf(node)) < 0.2 ? 2 : 0);
+    const calm = (node) => (node.frozen > 0 ? 2 : river.tame(node) && river.swollen(nodes.indexOf(node)) < 0.2 ? 1 : 0);
     const point = (i) => nodes[Math.max(0, Math.min(nodes.length - 1, i))];
     let way = [1, 0];
     for (let i = 0; i < nodes.length - 1; i++) {

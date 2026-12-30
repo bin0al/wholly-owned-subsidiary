@@ -714,3 +714,35 @@ test("machines that need crates aren't offered before there are any", () => {
     assert.ok(!game.cards.some((card) => early.includes(card)), game.cards.join());
   }
 });
+
+test("Direct Mail reaches what a barrel can't", () => {
+  const { x, y, a } = driving(3).player;
+  const fired = (far, send) => {
+    const game = driving(3);
+    game.creatures = [spawn(game, "goose", x + Math.cos(a + Math.PI / 2) * far, y + Math.sin(a + Math.PI / 2) * far)];
+    game.creatures[0].frozen = 9; // so it stays where it was aimed at
+    game.hash = hashCreatures(game.creatures);
+    if (!send(game)) return false;
+    for (let i = 0; i < 150; i++) game.creatures.length = 1, (game.creatures[0].frozen = 9), run(game, 1);
+    return game.creatures[0].hp < game.creatures[0].kind.hp;
+  };
+  const barrel = (game) => game.fire(1, 2, raw("P"));
+  const mail = (game) => game.post(1, raw("P"));
+  assert.ok(fired(8, barrel) && fired(8, mail));
+  assert.ok(!fired(16, barrel));
+  assert.ok(fired(16, mail), "and it gets there, too");
+});
+
+test("a level that drags on pays better, and starts afresh with the next one", () => {
+  const game = driving(5);
+  const paid = () => {
+    const before = game.growth;
+    game.grow(1);
+    return game.growth - before;
+  };
+  assert.equal(paid(), 1);
+  game.stats.ticks = 60 * 100;
+  assert.ok(paid() > 3);
+  game.levelUp();
+  assert.ok(Math.abs(paid() - 1) < 1e-9);
+});

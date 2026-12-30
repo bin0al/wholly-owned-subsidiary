@@ -48,7 +48,7 @@ export const RIVER = {
 };
 // On the menu, the river fights back: a swell runs down it and bursts out of the wet end.
 // A dry or frozen stretch stops one, so whatever your guns can reach upstream protects you.
-export const SURGE = { every: 4.2, first: 2.5, from: 24, speed: 3, warning: 1.1, reach: 4.4, damage: 13, push: 9 };
+export const SURGE = { every: 3.4, first: 2.5, from: 24, speed: 3.4, warning: 1, reach: 4.6, damage: 20, push: 9 };
 export const HILL = { wakes: 3, near: 5, slam: 6.2, windup: 0.95 };
 
 // Mowing is mostly ammunition; animals are mostly growth.
@@ -57,11 +57,15 @@ export const MOWN_GROWTH = 0.3;
 // Growth needed to leave each level. Where it's Infinity, something has to be eaten instead.
 export const GROWTH = {
   1: [0, 24, 62, 100, 135, 170, 205, 245],
-  2: [0, 100, 135, 170, 210, 250, 300, Infinity],
-  3: [0, 70, 100, 130, 170, 210, 250, Infinity],
+  2: [0, 90, 120, 150, 190, 225, 265, Infinity],
+  3: [0, 80, 115, 150, 190, 230, 270, Infinity],
 };
+// A level that drags on pays better and better, and the thing at the top of a class
+// tires, so a weak factory slows a run down without stalling it.
+export const IMPATIENCE = { after: 36, double: 18 };
 
-export const DOCK = { cooldown: 9, range: 11.5, arc: 1.2, post: 4 };
+export const DOCK = { cooldown: 9, range: 11.5, arc: 1.2 };
+export const POST = { every: 3, range: 18, reach: 1.7 }; // direct mail goes further than anything else
 export const SHOT = { speed: 15, range: 12, radius: 0.3, damage: 3, perLayer: 0.25, carton: 0.6 };
 export const CHUTE = { cap: 7, stuck: 60 };
-export const SCORES = { heal: 1.1, dividend: 0.55, wrap: 1.5, crate: 1.1 };
+export const SCORES = { heal: 1.1, dividend: 0.75, payout: 0.03, wrap: 1.5, crate: 1.1 };

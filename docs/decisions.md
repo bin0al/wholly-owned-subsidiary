@@ -2,6 +2,20 @@
 
 Newest first. Log choices that shape the game or would be awkward to undo, not every small one. When a decision is replaced, leave the old entry and link the new one.
 
+## 2026-12-30: The Region, and what the second fold needed
+
+- The river's points, the hills and the tips of the roots are creatures. Shots, frost, homing, price tags and the mouth work on them with no rules of their own, which is what "one rule at every scale" promises. Rejected: terrain with separate damage rules.
+- Bare ground isn't permanent in the third class. Roots cross it, a root left alone turns back into meadow or forest, and the river leaves grass where it's been. Mowing is what you do to an enemy there, so the enemy can undo it. The first two classes keep the old promise.
+- The river is eaten from its wet end, a stretch at a time, and fights back with swells that run down it and burst out of the end you're drinking. A dry or frozen stretch stops one. Without them the last fight only asked you to park.
+- Eating the storm folds you, whatever your growth says. The fold is the reward for the biggest thing in the class, both times.
+- Time slows as you go in. The floor you're standing on always runs at normal speed and the ones around it wait; at true speed the innermost factory runs sixteen times too fast to follow. Outside the editor nothing is slowed.
+- Three machines are only offered once you own a subsidiary, because they're about crates: Pop-Up Shop sells a crate one thing at a time from where it lands, Unboxing Room empties one onto the belt, and Direct Mail skips every wall between it and the outside. Direct Mail also reaches further than any barrel; without that it had nothing to offer on the outermost floor.
+- A level that has gone on for 40 seconds pays better and better, and the thing at the top of a class tires the same way. The longest bot runs took 17 minutes, all of it from weak factories waiting.
+- The bots value being mended now. They used to put a new machine across the line that fed their only repair desk, which made some machines look far worse than they are.
+- "Driving straight at the weather brings it down" is tested over twice as many random factories, and passes when 80% of those that fired at all win. Some random layouts feed everything to a repair desk, or burn only what the storm fight doesn't provide, and never fire: 11 of 40 before this milestone, 16 of 40 with three more machines in the deck.
+
+To undo: each stands alone, except that the last fight needs the river to be made of creatures.
+
 ## 2026-12-30: What the player's first runs changed
 
 - A belt takes the shape of what feeds it: straight, round a corner, or several lines joining. A gap means nothing arrives. The rules work out what feeds each belt (`cell.feeds`), so the picture can't disagree with them.

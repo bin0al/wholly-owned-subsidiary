@@ -45,6 +45,49 @@ export function startHarness({ game, view, hud, input, tick, draw }) {
     draw() {
       draw();
     },
+    // How much there is to work out and draw, tick by tick, while a bot plays on.
+    scan(name, ticks) {
+      const load = [];
+      for (let i = 0; i < ticks && game.mode !== "won" && game.mode !== "dead"; i++) {
+        BOTS[name](game, chance);
+        tick();
+        load.push(game.mode === "drive" ? game.creatures.length + game.shots.length + game.goods.length + game.patches.length + game.shops.length * 4 : 0);
+      }
+      return load;
+    },
+    // Plays at full speed on the screen's own clock, as main.js does, and times every frame.
+    live(name, seconds) {
+      return new Promise((done) => {
+        const gaps = [];
+        const work = [];
+        const most = { creatures: 0, shots: 0 };
+        const start = performance.now();
+        let last = start;
+        let owed = 0;
+        let thought = 0; // the bot trying out machines, which isn't the game's doing
+        const frame = (now) => {
+          if (thought < 4) gaps.push(now - last);
+          thought = 0;
+          owed = Math.min(owed + (now - last) / 1000, 0.1);
+          last = now;
+          const before = performance.now();
+          while (owed >= 1 / 60) {
+            const asked = performance.now();
+            BOTS[name](game, chance);
+            thought += performance.now() - asked;
+            tick();
+            owed -= 1 / 60;
+          }
+          draw();
+          work.push(performance.now() - before - thought);
+          most.creatures = Math.max(most.creatures, game.creatures.length);
+          most.shots = Math.max(most.shots, game.shots.length);
+          if (now - start < seconds * 1000) requestAnimationFrame(frame);
+          else done({ gaps: gaps.slice(10), work: work.slice(10), most, level: `${game.tier}.${game.level}`, mode: game.mode });
+        };
+        requestAnimationFrame(frame);
+      });
+    },
     tick: () => game.modeTicks,
   };
   tick();

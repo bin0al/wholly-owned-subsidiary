@@ -1,5 +1,5 @@
 // Plays the game with nothing but a gamepad. The bot decides; this only moves the stick and buttons.
-import { BOTS, build } from "../../src/sim/bots.js";
+import { BOTS, build, floors } from "../../src/sim/bots.js";
 import { Builder } from "../../src/sim/builder.js";
 import { GRID } from "../../src/data/tuning.js";
 import { at } from "../../src/sim/factory.js";
@@ -37,29 +37,40 @@ export class Pilot {
   }
 
   build() {
-    const { builder } = this.game;
+    const { game } = this;
+    const { builder } = game;
     this.wanted ??= this.plan();
-    const next = this.wanted.findIndex((cell, i) => cell && cell.part !== builder.def.cells[i]?.part);
-    if (next < 0) {
+    // The first floor with something to change on it, which may be inside a subsidiary.
+    const changed = (id) => this.wanted[id].cells.findIndex((cell, i) => cell && cell.part !== game.defs[id].cells[i]?.part);
+    const trail = floors(game.defs, game.topId).find((way) => changed(this.floor(way)) >= 0);
+    if (!trail) {
       this.wanted = null;
       return this.push("factory");
     }
+    const deep = builder.trail.length;
+    if (builder.trail.some((tile, i) => tile !== trail[i])) return this.push("back");
+    const next = deep < trail.length ? trail[deep] : changed(builder.def.id);
     const x = next % GRID;
     const y = Math.floor(next / GRID);
     if (builder.x !== x) return this.push(builder.x < x ? "right" : "left");
     if (builder.y !== y) return this.push(builder.y < y ? "down" : "up");
-    const { part, sub } = this.wanted[at(x, y)];
+    if (deep < trail.length) return this.push("place"); // looks inside
+    const { part, sub } = this.wanted[builder.def.id].cells[at(x, y)];
     if (builder.hand !== (sub ? `${part}:${sub}` : part)) return this.push("next");
     this.push("place");
   }
 
+  floor(trail) {
+    return trail.reduce((id, tile) => this.game.defs[id].cells[tile].sub, this.game.topId);
+  }
+
   // Works the layout out on a copy, so the real one only changes through the pad.
   plan() {
-    const { defs, topId, pool } = this.game;
-    const copy = { defs: structuredClone(defs), pool: { ...pool } };
-    copy.builder = new Builder(copy.defs, topId, copy.pool);
-    build(copy, this.rng);
-    return copy.defs[topId].cells;
+    const { game } = this;
+    const defs = structuredClone(game.defs);
+    const pool = { ...game.pool };
+    build(Object.create(game, { defs: { value: defs }, pool: { value: pool }, builder: { value: new Builder(defs, game.topId, pool) } }), this.rng);
+    return defs;
   }
 
   push(action) {

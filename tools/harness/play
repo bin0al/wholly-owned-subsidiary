@@ -4,6 +4,8 @@
 //   play state      play goto NAME     play sim --bot NAME --runs N [--seed N] [--always PART] [--never PART]
 //   play drive FRAMES      lets a bot play on from here, building as it goes
 //   play smoke [URL]       the page as a player gets it: real time, sound on, no hooks
+//   play busy [PLACE...]   finds the most crowded seconds after each checkpoint, plays them in real time at 1920x1080 and times every frame
+// goto always starts from a fresh game with the same seed.
 // Set PLAY_SESSION to a name to keep two sessions apart.
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -102,6 +104,7 @@ const commands = {
   },
   serve,
   smoke,
+  busy,
 };
 
 function print({ lines }) {
@@ -183,6 +186,61 @@ async function smoke() {
   if (problems.length) process.exit(1);
 }
 
+// A bot plays on from each checkpoint, faster than real time, to find out when the most is
+// going on. Then the same run again, up to there, and those seconds at normal speed.
+async function busy() {
+  const places = args.filter((arg, i) => !arg.startsWith("--") && !args[i - 1]?.startsWith("--"));
+  const seconds = 8;
+  const site = await startSite();
+  const browser = await openBrowser();
+  const problems = [];
+  const report = {};
+  try {
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    page.on("pageerror", (error) => problems.push(error.stack));
+    const open = async (place) => {
+      await page.goto(`${site.address}?harness&seed=${flag("seed", "3")}`);
+      await page.waitForFunction(() => window.harnessReady, null, { timeout: 25_000 });
+      await page.evaluate((name) => window.harness.goto(name), place);
+    };
+    for (const place of places.length ? places : ["region", "hill", "finale"]) {
+      await open(place);
+      const load = await page.evaluate(() => window.harness.scan("mower", 60 * 75));
+      const span = 60 * seconds;
+      let start = 0;
+      let sum = load.slice(0, span).reduce((a, b) => a + b, 0);
+      for (let i = span, most = sum; i < load.length; i++) {
+        sum += load[i] - load[i - span];
+        if (sum > most) [most, start] = [sum, i - span + 1];
+      }
+      await open(place);
+      await page.evaluate((ticks) => window.harness.scan("mower", ticks), start);
+      const { gaps, work, most, level } = await page.evaluate((time) => window.harness.live("mower", time), seconds);
+      const at = (values, share) => +[...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * share))].toFixed(1);
+      report[place] = {
+        level,
+        secondsIn: Math.round(start / 60),
+        ...most,
+        framesPerSecond: +((gaps.length * 1000) / gaps.reduce((a, b) => a + b, 0)).toFixed(1),
+        medianMs: at(gaps, 0.5),
+        slowestOneInHundredMs: at(gaps, 0.99),
+        framesMissed: gaps.filter((gap) => gap > 25).length,
+        frames: gaps.length,
+        scriptMs: { median: at(work, 0.5), slowestOneInHundred: at(work, 0.99) },
+      };
+      mkdirSync(folder, { recursive: true });
+      await page.screenshot({ path: join(folder, `busy-${place}.png`) });
+    }
+  } catch (error) {
+    problems.unshift(error.message.split("\n")[0]);
+  } finally {
+    await browser.close().catch(() => {});
+    site.process.kill();
+  }
+  console.log(JSON.stringify({ ...report, problems }, null, 2));
+  if (problems.length) process.exit(1);
+}
+
 async function startSite() {
   const child = spawn(process.execPath, [join(root, "tools", "serve.mjs"), String(20000 + Math.floor(Math.random() * 30000))], { stdio: ["ignore", "pipe", "inherit"], windowsHide: true });
   const address = await new Promise((done, stop) => {
@@ -227,9 +285,12 @@ async function serve() {
     site.process.kill();
     process.exit(code);
   };
-  await page.goto(`${site.address}?harness&seed=${flag("seed", "1")}`);
-  try {
+  const open = async () => {
+    await page.goto(`${site.address}?harness&seed=${flag("seed", "1")}`);
     await page.waitForFunction(() => window.harnessReady, null, { timeout: 25_000 });
+  };
+  try {
+    await open();
   } catch {
     console.error(errors.join("\n") || "The page never became ready.");
     return quit(1);
@@ -289,7 +350,10 @@ async function serve() {
           await step(text, lines);
           if (errors.length) break;
         }
-      else if (what === "goto") await page.evaluate((place) => window.harness.goto(place), steps[0]);
+      else if (what === "goto") {
+        await open();
+        await page.evaluate((place) => window.harness.goto(place), steps[0]);
+      }
       else if (what === "drive") {
         for (let left = Number(steps[0]) || 60; left > 0; left -= 300) await page.evaluate((n) => window.harness.bot("mower", n), Math.min(300, left));
         await page.evaluate(() => window.harness.rest());
@@ -327,33 +391,45 @@ function measure(results) {
   const spread = (values) => (values.length ? { shortest: Math.min(...values), median: middle(values), longest: Math.max(...values) } : null);
   const reached = {};
   const parts = {};
+  const machines = {};
   const killers = {};
   for (const { mode, killer, levels, offers } of results) {
     for (const [level, seconds] of levels) (reached[level] ??= []).push(seconds);
     // Bots pick at random, so taken against passed up is a fair comparison. Runs with it against runs without isn't: long runs have more of everything.
     for (const { tier, part, passed } of offers)
-      for (const card of [part, ...passed]) {
-        const row = ((parts[`${tier} ${card}`] ??= { taken: [0, 0], passed: [0, 0] })[card === part ? "taken" : "passed"]);
-        row[0]++;
-        if (mode === "won") row[1]++;
-      }
+      for (const card of [part, ...passed])
+        for (const [table, key] of [[parts, `${tier} ${card}`], [machines, card]]) {
+          const row = (table[key] ??= { taken: [0, 0], passed: [0, 0] })[card === part ? "taken" : "passed"];
+          row[0]++;
+          if (mode === "won") row[1]++;
+        }
     if (mode === "dead") killers[killer] = (killers[killer] || 0) + 1;
   }
   const row = (object, text) => Object.fromEntries(Object.entries(object).sort().map(([key, value]) => [key, text(value)]));
+  // The gap between the two win rates in points, and how far chance alone could move it (two standard errors).
+  const gap = ({ taken, passed }) => {
+    const [a, b] = [taken, passed].map(([offers, wins]) => wins / Math.max(1, offers));
+    const chance = Math.sqrt((a * (1 - a)) / Math.max(1, taken[0]) + (b * (1 - b)) / Math.max(1, passed[0]));
+    return `${a >= b ? "+" : "-"}${Math.abs((a - b) * 100).toFixed(1)} give or take ${(chance * 200).toFixed(1)}`;
+  };
+  const wins = results.filter(({ mode }) => mode === "won").map(({ seconds }) => seconds);
   return {
     runs: results.length,
     winRate: +(results.filter(({ mode }) => mode === "won").length / results.length).toFixed(2),
     unfinished: results.filter(({ mode }) => !["won", "dead"].includes(mode)).length,
     medianSeconds: middle(results.map(({ seconds }) => seconds)),
-    secondsToWin: spread(results.filter(({ mode }) => mode === "won").map(({ seconds }) => seconds)),
+    secondsToWin: spread(wins),
+    wonIn8To14Minutes: `${wins.filter((time) => time >= 480 && time <= 840).length} of ${wins.length}`,
     medianShots: middle(results.map(({ shots }) => shots)),
     medianWasted: middle(results.map(({ wasted }) => wasted)),
     medianBare: middle(results.map(({ bare }) => bare)),
     killers,
     secondsToReach: row(reached, (times) => `${middle(times)} (${times.length} runs)`),
+    // Small samples swing: under about 400 runs, look at how much chance allows before blaming a machine.
+    pointsBetweenTakenAndPassedUp: row(machines, gap),
     winRateTakenOrPassedUp: row(parts, ({ taken, passed }) => [taken, passed].map(([offers, wins]) => `${(wins / Math.max(1, offers)).toFixed(2)} of ${offers}`).join(" | ")),
   };
 }
 
-if (!commands[command]) fail("Use one of: start, do, stop, state, goto, drive, sim, smoke");
+if (!commands[command]) fail("Use one of: start, do, stop, state, goto, drive, sim, smoke, busy");
 await commands[command]();
