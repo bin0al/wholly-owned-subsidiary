@@ -79,6 +79,11 @@ const commands = {
     const { Worker } = await import("node:worker_threads");
     const { availableParallelism } = await import("node:os");
     const runs = Number(flag("runs", 10));
+    const { CARD_PARTS } = await import("../../src/data/parts.js");
+    for (const name of ["always", "never"]) {
+      const part = flag(name);
+      if (part && !CARD_PARTS.includes(part) && !/^sub:\d$/.test(part)) fail(`No part "${part}". There are: ${CARD_PARTS.join(", ")}, sub:1`);
+    }
     const first = Number(flag("seed", 1));
     const seeds = Array.from({ length: runs }, (_, i) => first + i);
     // Half the machine at most, so it stays usable. The seeds decide the results, not the threads.
@@ -261,6 +266,7 @@ async function serve() {
     if (text === "shot") return lines.push(await shoot());
     const aim = text.match(/^aim@([\d.]+),([\d.]+)$/);
     if (aim) {
+      if (aim[1] > 1 || aim[2] > 1) throw new Error(`"${text}" is off the screen, which goes from 0,0 to 1,1`);
       mouse = { x: Number(aim[1]) * 1600, y: Number(aim[2]) * 900 };
       await page.mouse.move(mouse.x, mouse.y);
       return run(1);
@@ -284,7 +290,10 @@ async function serve() {
           if (errors.length) break;
         }
       else if (what === "goto") await page.evaluate((place) => window.harness.goto(place), steps[0]);
-      else if (what === "drive") for (let left = Number(steps[0]) || 60; left > 0; left -= 300) await page.evaluate((n) => window.harness.bot("mower", n), Math.min(300, left));
+      else if (what === "drive") {
+        for (let left = Number(steps[0]) || 60; left > 0; left -= 300) await page.evaluate((n) => window.harness.bot("mower", n), Math.min(300, left));
+        await page.evaluate(() => window.harness.rest());
+      }
       else if (what === "state") lines.push(JSON.stringify({ ...(await page.evaluate(() => window.harness.state())), errors }, null, 1));
     } catch (problem) {
       error = problem.message;

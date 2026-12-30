@@ -52,6 +52,7 @@ export class View {
     this.trash = []; // swallowed, and nowhere to put it
     this.settling = false;
     this.sunk = 0; // how far down the weather has come
+    this.aside = 0; // how far flying things have made way for the factory
     this.recoil = new Map();
     this.roll = 0;
     this.time = 0;
@@ -476,6 +477,8 @@ export class View {
   drawCreatures() {
     const { game } = this;
     const far = this.eye.y * 0.62 + 6;
+    // Nothing flies between you and the factory while you're working on it.
+    this.aside += ((game.mode === "build" ? 1 : 0) - this.aside) * 0.2;
     for (const creature of game.creatures) {
       const { kind, r, x, y } = creature;
       if (Math.abs(x - this.follow.x) > far * this.camera.aspect || Math.abs(y - this.follow.y) > far) continue;
@@ -492,7 +495,7 @@ export class View {
       const bob = still ? 0 : Math.abs(Math.sin(pace)) * 0.12;
       if (creature.type === "storm") {
         this.sunk += ((edible ? 1 : 0) - this.sunk) * 0.09;
-        const height = 6.2 - 4 * this.sunk;
+        const height = 6.2 - 4 * this.sunk + this.aside * 60;
         const gulp = creature.bite > 0.9 ? 1 + Math.sin(this.time * 50) * 0.12 : 1;
         this.creatures.storm.add(pose(x, height + Math.sin(this.time) * 0.3, y, Math.sin(this.time * 0.2) * 0.4, r * gulp, r * (creature.state === "retreat" ? 0.6 : 1), r / gulp), accent, tint, strength);
         if (edible) this.factory.swarms.tag.add(pose(x, height + r * 0.75, y, Math.PI / 2, 1.9));
@@ -500,7 +503,8 @@ export class View {
         continue;
       }
       const crouch = creature.state === "walk" && kind.ai === "hop" && creature.t < 0.25 ? 0.75 : 1;
-      const lift = (kind.air ? 0.7 : 0) + creature.lift;
+      const over = kind.air && Math.hypot(x - game.player.x, y - game.player.y) < game.half * 2 + r;
+      const lift = (kind.air ? 0.7 : 0) + creature.lift + (over ? this.aside * 60 : 0);
       this.creatures[looks].add(pose(x, lift + bob * r, y, creature.a + wind + (still ? 0 : Math.sin(pace) * 0.07), r, r * crouch * (1 + bob * 0.4), r), accent, tint, strength);
       if (still) this.effects.ice.add(pose(x, 0, y, creature.id, r * 1.05), LAYERS.ice.ink, null);
       if (canSwallow(game, creature)) this.factory.swarms.tag.add(pose(x, lift + r * (looks === "goose" ? 2.9 : 1.9) + 0.15 + bob * 0.4, y, Math.PI / 2, kind.home < game.tier ? 0.55 : 0.75 + r * 0.35));

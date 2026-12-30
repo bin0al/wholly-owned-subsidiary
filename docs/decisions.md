@@ -4,7 +4,10 @@ Newest first. Log choices that shape the game or would be awkward to undo, not e
 
 ## 2026-12-30: What the first critic and playtest changed
 
+- Frozen food can be swallowed two levels early, not three. At three, bots that always took the Flash Freezer won 86% and bots that never did won 63%; now it's 85% and 70%, in line with the others. Under "always" and "never" policies every machine lands between 67% and 85%, and in mixed runs taking one or passing it up makes little difference. Good enough until people have played it.
 - The Shareholder Chute lets a moving line through and pays out only what gets stuck. As a dead end it cost a whole weapon line: 35% wins when always taken, 61% when never. Rejected: paying more, which leaves the trap in place, and taking a share of the line, which still lost.
+- Guns can reach the weather wherever any part of it is to their side, so driving straight at it still brings it down. Before, that was what the screen told you to do, and it silenced the factory and lost the run.
+- A new part is offered over the belt where one press costs the least of what you fire, and lifting a machine out leaves belt behind. Before, one press could silence every gun, with no easy way back.
 - The last storm circles within range, has to be shot down before each of five bites, and rains itself out slowly if you can't. It used to be one bite, either at once or after a long search, with the factory silent.
 - A subsidiary turns to face whatever feeds it, and sends crates round to a side with a belt when one of its own sides leads nowhere. Before, dropping a franchise on a line usually silenced it.
 - A factory only fits inside a bigger size class. Inside itself it never ends.
@@ -54,4 +57,3 @@ To undo: start again.
 
 Why: the player chose publishing and gamepad support. Solo follows from the pausing.
 To undo: online play would be expensive to add.
-- Frozen food can be swallowed two levels early, not three. At three, bots that always took the Flash Freezer won 86% and bots that never did won 63%; now it's 85% and 70%, in line with the others. Under "always" and "never" policies every machine lands between 67% and 85%, and in mixed runs taking one or passing it up makes little difference. Good enough until people have played it.

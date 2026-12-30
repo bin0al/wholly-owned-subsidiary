@@ -18,6 +18,15 @@ export function startHarness({ game, view, hud, input, tick, draw }) {
       }
       hud.draw();
     },
+    // Takes the bot's hands off the wheel, so what follows is only what you press.
+    rest() {
+      if (window.fakePad) {
+        window.fakePad.axes.fill(0);
+        for (const button of window.fakePad.buttons) button.pressed = false;
+        input.poll();
+      }
+      game.steer(0, 0);
+    },
     step(ticks) {
       for (let i = 0; i < ticks; i++) {
         if (window.fakePad) input.poll();

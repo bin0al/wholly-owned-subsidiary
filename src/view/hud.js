@@ -127,7 +127,7 @@ export class Hud {
       <p class="serving"><span>${HULLS[game.tier]}</span><span>Level ${game.level} of ${LEVELS}</span></p>
       <div class="row hull ${hull < 35 ? "low" : ""}"><b>Hull</b><i><u style="width:${hull}%"></u></i><b>${hull}%</b>${this.claim ? `<span class="claim">${this.claim.by} −${Math.round(this.claim.amount)}%</span>` : ""}</div>
       <div class="row"><b>${game.level === LEVELS && !last ? "Merger" : "Growth"}</b><i><u style="width:${growth}%"></u></i><b>${last ? "Full" : `${growth}%`}</b></div>
-      ${last ? `<p class="order"><span>Final item: <b>the weather</b></span><span>${left ? `${left} ${left > 1 ? "helpings" : "helping"}` : ""}</span></p>` : ""}
+      ${last ? `<p class="order"><b>The weather</b><span>${left ? `${left} ${left > 1 ? "helpings" : "helping"}, ${prey.state === "sunk" ? "served" : "aloft"}` : ""}</span></p>` : ""}
       <p class="hint">${this.key("factory")} Factory ${this.device === "keys" ? "<kbd>M</kbd> Sound" : ""}</p>`;
   }
 
@@ -152,7 +152,7 @@ export class Hud {
       return `<button class="card ${i === game.menu ? "on" : ""}" data-do="card" data-value="${i}" data-card="${i}">
         ${partIcon(part)}<h3>${name}</h3><p>${does}</p><div class="shows">${shows}</div></button>`;
     });
-    const news = game.news.length ? `<p class="news"><b>${list(game.news.map(plural))}</b> ${game.news.length > 1 || !/land$/.test(game.news[0]) ? "have" : "has"} been reclassified as produce.</p>` : `<p class="news">${game.level === LEVELS ? LAST[game.tier] : MEMOS[(game.level + game.tier) % MEMOS.length]}</p>`;
+    const news = game.news.length ? `<p class="news"><b>${list(game.news.map(plural))}</b> ${game.news.length > 1 || !/land$/.test(game.news[0]) ? "have" : "has"} been reclassified as produce.${game.level === LEVELS ? ` ${LAST[game.tier]}` : ""}</p>` : `<p class="news">${game.level === LEVELS ? LAST[game.tier] : MEMOS[(game.level + game.tier) % MEMOS.length]}</p>`;
     return `<div class="picks"><h1>Level ${game.level}</h1>${news}<div class="cards">${cards.join("")}</div>
       <p class="keys">${this.key("place")} Take it</p></div>`;
   }

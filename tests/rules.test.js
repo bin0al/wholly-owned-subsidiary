@@ -191,6 +191,7 @@ test("the editor lays lines by dragging, and lifts parts back into the tray", ()
   builder.remove();
   assert.equal(pool.fry, 1);
   assert.equal(builder.hand, "fry");
+  assert.deepEqual(defs.a.cells[5], { part: "belt", d: 2 }, "the line it stood on still runs");
 });
 
 test("the same seed and the same driving give the same run", () => {
@@ -341,4 +342,37 @@ test("a copy dropped on any line keeps that line firing", () => {
     });
   }
   assert.ok(tried.silent <= tried.places * 0.05, JSON.stringify(tried));
+});
+
+test("driving straight at the weather still gets it shot down", () => {
+  let won = 0;
+  let silent = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const game = driving(seed);
+    reach(game, "finale");
+    for (let i = 0; i < 60 * 120 && game.mode === "drive"; i++) {
+      const storm = game.creatures.find(({ kind }) => kind.boss);
+      if (storm) game.steer(storm.x - game.player.x, storm.y - game.player.y);
+      game.step();
+    }
+    if (game.mode === "won") won++;
+    if (!game.stats.shots) silent++;
+  }
+  // A layout that only fires protein has nothing to fire where there are no animals.
+  assert.ok(won >= 4 && silent <= 2, `won ${won} of 6, ${silent} never fired`);
+});
+
+test("a new part is offered where one press leaves the guns firing", () => {
+  for (const place of ["bench", "county", "finale"]) {
+    for (const part of ["repair", "dividend", "bundle", "fry"]) {
+      const game = driving(5);
+      reach(game, place);
+      const firing = () => survey(game.defs, game.topId, 10).sides.filter((side) => side?.length).length;
+      const before = firing();
+      game.pool[part] = 1;
+      game.openFactory(part);
+      game.builder.press(), game.builder.release();
+      assert.ok(firing() >= before, `${part} at ${place}`);
+    }
+  }
 });

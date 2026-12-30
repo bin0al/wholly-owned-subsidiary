@@ -1,44 +1,55 @@
 # Plan: Wholly Owned Subsidiary
 
-The `## Now
+The `## Now` section is loaded into every session. Keep it accurate and under about 40 lines.
 
-**Milestone 0: the harness.** Question: can Claude play this game without help?
+## Now
+
+**Milestone 2: the second fold.** Question: is folding still a thrill when what you fold already has a factory in it?
+
+- **A third size class,** the Conglomerate, on a map called The Region. Eating the weather stops ending the run and becomes the reason for the second fold. Rations are crates of crates. The factory inside the factory inside the factory all run, and every one can be opened and edited.
+- **Nature fights as landscape.** In this class the threats are places, not animals:
+  - Roots grow back across bare cardboard toward you, and close lanes you've cut. Mow them and they're fibre.
+  - A river changes course to cut you off. It carries goods and creatures downstream, and can be swallowed at a later level.
+  - A hill that turns out to be asleep.
+- **Everything from class two turns up again** at its old size, now crumbs: boars like grubs, storms like puffs of steam.
+- **The run ends** when you've swallowed the river to its source.
+- **Two or three new machines** that only make sense with nesting, such as one that changes what a crate does when it bursts.
 
 Checks:
 
-- [ ] `tools/harness/play start`, `do` and `stop` work
-- [ ] A screenshot shows the real scene, not a blank frame
-- [ ] The same seed and steps give the same `state` twice
-- [ ] An error in the game makes the command fail and prints the error
-- [ ] The live page loads and plays with no failed requests or console errors (`play smoke LIVE_LINK`)
+- [ ] A run goes through two folds, and the third factory shows two generations running inside it at once (screenshot, and the inner ones' state changes between two shots)
+- [ ] Opening goes three deep and comes back out one level at a time to the tile it came from, on keys and on a gamepad alone
+- [ ] Roots retake bare ground and can close a lane; a mown root is fibre (test and two screenshots)
+- [ ] The river moves, carries things, and is tagged and swallowed later in the same run
+- [ ] A class-two creature can be seen at crumb size in class three
+- [ ] Bots finish runs without errors, a whole run stays between 8 and 14 minutes for the bot, and taken-or-passed-up win rates stay within 12 points for every machine
+- [ ] The busiest moment of class three holds 60 frames a second at 1920x1080 (`play smoke` only covers the opening, so measure this one from a checkpoint)
 
-**Milestone 1: first playable.** Question: does it feel good to outgrow your own factory?
+State: not started. Milestones 0 and 1 are done and live.
 
-Two size classes with one fold between them. A run ends when you eat the thing at the top of the second. Three kinds of matter at three chutes; free belts, splitters and bridges; eight machines and franchises.
+Next step: let `fold()` in `src/sim/game.js` run a second time. It assumes class two is the last in `GROWTH`, `WAVES`, `GROUND`, `HULLS` in the HUD, and `nibble`, which ends the run.
 
-Checks:
+Left over from Milestone 1, none of it blocking:
 
-- [ ] A layer's order changes what the shot does (test and screenshot)
-- [ ] A species that attacked at one level is tagged, flees and can be swallowed at a later one
-- [ ] The folded factory visibly runs inside its tile, still fires through the outer grid, and can be opened and edited
-- [ ] Editing a franchise changes every copy
-- [ ] A whole run can be finished with a gamepad's actions alone
-- [ ] Bots finish runs without errors, and no machine is always or never worth taking
+- Bots win more when they always take the Flash Freezer (85%) and less when they always take the Shareholder Chute (67%) or the Portion Slicer (67%). Single picks are closer to even, though the Chute is the weakest. Look again once people have played.
+- After a fold, long product names still end in "Etc."; the picture says more than the name.
+- A layout that only fires protein runs dry if you chase the last storm over empty ground.
+- No person has played it, heard it, or used a real gamepad or trackpad on it.
 
-State: both built. Waiting for the critic and a first-time playtest.
+Good to know:
 
-Useful for checking: `play goto bench` hands you every machine, `goto goose` is the last fight before a fold, `goto fold`, `goto county`, `goto finale`. `play drive FRAMES` lets a bot play on, and after `start --pad` it only has the gamepad.
+- `play goto bench` hands you every machine; `goto goose`, `fold`, `county`, `storm` and `finale` jump ahead; `play drive FRAMES` lets a bot play on, and after `start --pad` it only has the gamepad.
+- `play sim` prints win rates for each machine when taken and when passed up. `--always PART` and `--never PART` fix the choice instead; give those at least 200 runs each, or chance swamps the difference.
+- `blind-playtester` can play but can't send its report: its guard blocks the tool agents report with. Until that's changed, give a different kind of agent the same brief.
 
 ## Next
 
-Later, one line each:
-
-- **Milestone 2:** third size class, with a second fold and nature fighting as landscape: roots, rivers, weather
 - **Milestone 3:** the reversal and the end of a run
 - **Milestone 4:** you as a draftable tile in the next run, and other starting machines
-- **Milestone 5:** sound, muzak that nests, and a finished look for every screen
+- **Milestone 5:** sound worth leaving on, and a finished look for every screen
 - **Milestone 6:** balance across many seeds, more machines that interlock
 
 ## Done
 
-Nothing yet.
+- **Milestone 0: the harness.** Start, act, look, read the state, jump ahead, simulate, and play the live page in real time.
+- **Milestone 1: first playable.** Two size classes, one fold, eight machines and franchises, a last fight with the weather.

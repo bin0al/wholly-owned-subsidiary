@@ -48,11 +48,15 @@ export class Input {
       this.game.steer(0, 0);
     });
     surface.addEventListener("contextmenu", (event) => event.preventDefault());
-    // A notch of a wheel is one big step; a swipe on a trackpad is dozens of small ones.
+    // A notch of a wheel is one big step; a swipe on a trackpad is dozens of them, mostly small.
     surface.addEventListener("wheel", (event) => {
-      const fresh = event.timeStamp - (this.wheeled ?? -1e3) > 160;
+      const rest = event.timeStamp - (this.wheeled ?? -1e3);
+      const since = event.timeStamp - (this.turned ?? -1e3);
       this.wheeled = event.timeStamp;
-      if (this.game.mode === "build" && (fresh || event.deltaMode > 0 || Math.abs(event.deltaY) >= 90)) this.game.press("rotate");
+      const notch = event.deltaMode > 0 || Math.abs(event.deltaY) >= 90;
+      if (this.game.mode !== "build" || !(rest > 160 || (notch && since > 110))) return;
+      this.turned = event.timeStamp;
+      this.game.press("rotate");
     }, { passive: true });
   }
 

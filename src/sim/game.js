@@ -178,10 +178,7 @@ export class Game {
     this.builder = new Builder(this.defs, this.topId, this.pool);
     this.builder.hold(hand);
     if (hand !== "belt") {
-      // Start over a plain belt, not over a machine you might fear for.
-      const far = (index) => Math.abs((index % GRID) - 2) + Math.abs(Math.floor(index / GRID) - 2);
-      const spots = this.builder.def.cells.flatMap((cell, index) => (cell?.part === "belt" ? [index] : []));
-      const [spot] = spots.sort((a, b) => far(a) - far(b));
+      const spot = this.builder.suggest(hand);
       if (spot !== undefined) this.builder.setCursor(spot % GRID, Math.floor(spot / GRID));
     }
     // A spare copy, fed a steady diet, so you can watch a line work before you rely on it.
@@ -241,7 +238,7 @@ export class Game {
     this.level++;
     const now = this.tier * (LEVELS + 1) + this.level;
     this.news = Object.values(CREATURES)
-      .filter((kind) => kind.edible[0] * (LEVELS + 1) + kind.edible[1] === now)
+      .filter((kind) => !kind.boss && kind.edible[0] * (LEVELS + 1) + kind.edible[1] === now)
       .map((kind) => kind.name);
     if (this.level === this.ground.info.bushLevel) this.news.push(this.ground.info.flora[2]);
     this.deal();
@@ -345,10 +342,13 @@ export class Game {
       if (!isTarget(this, creature) || !creature.kind.damage) continue;
       const dx = creature.x - player.x;
       const dy = creature.y - player.y;
-      const far = Math.hypot(dx, dy) + (creature.kind.boss && !isEdible(this, creature) ? 5 : 0);
+      const gap = Math.hypot(dx, dy);
+      const far = gap + (creature.kind.boss && !isEdible(this, creature) ? 5 : 0);
       if (far >= bestFar) continue;
       const off = Math.atan2(dy, dx) - facing;
-      if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > DOCK.arc) continue;
+      // The weather is so big that some of it is nearly always to one side, even when you drive straight at it.
+      const width = !creature.kind.boss ? 0 : gap <= creature.r ? Math.PI : Math.asin(creature.r / gap);
+      if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > DOCK.arc + width) continue;
       [best, bestFar] = [creature, far];
     }
     return (this.targets[side] = best);

@@ -102,6 +102,31 @@ export class Builder {
     return { part, d: cell && cell.part !== "bridge" && cell.part !== "sub" ? cell.d : this.guess() };
   }
 
+  // Where to offer a new part: over the plain belt nearest the middle where one press costs nothing you fire,
+  // or else where it costs least.
+  suggest(hand) {
+    const far = (index) => Math.abs((index % GRID) - 2) + Math.abs(Math.floor(index / GRID) - 2);
+    const spots = this.def.cells.flatMap((cell, index) => (cell?.part === "belt" ? [index] : [])).sort((a, b) => far(a) - far(b));
+    const value = (def) => {
+      const sides = survey({ ...this.defs, [def.id]: def }, def.id, 10).sides.map((side) => (side || []).reduce((sum, { product, rate }) => sum + product.price * rate, 0));
+      return sides.reduce((sum, side) => sum + side, 0) + sides.filter(Boolean).length * 100;
+    };
+    const now = value(this.def) * 0.98;
+    let best;
+    let most = -1;
+    const { x, y } = this;
+    for (const index of spots) {
+      [this.x, this.y] = [index % GRID, Math.floor(index / GRID)];
+      const cells = [...this.def.cells];
+      cells[index] = this.shaped(hand);
+      const left = value({ ...this.def, cells });
+      if (left > most) [best, most] = [index, left];
+      if (left >= now) break;
+    }
+    [this.x, this.y] = [x, y];
+    return best;
+  }
+
   press() {
     const cell = this.cell;
     this.drag = { moved: false, fresh: !cell };
@@ -147,10 +172,15 @@ export class Builder {
     return part;
   }
 
+  // Lifting a machine out leaves belt behind, so the line it stood on still runs.
   remove() {
+    const cell = this.cell;
     const part = this.take();
     if (!part) return;
-    if (!FREE_PARTS.includes(part)) this.hand = part;
+    if (!FREE_PARTS.includes(part)) {
+      this.hand = part;
+      this.def.cells[at(this.x, this.y)] = { part: "belt", d: cell.part === "sub" ? opposite(cell.d) : cell.d };
+    }
     this.touch();
   }
 
