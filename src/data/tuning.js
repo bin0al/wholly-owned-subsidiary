@@ -75,4 +75,6 @@ export const SHOT = { speed: 15, range: 12, radius: 0.3, damage: 3, perLayer: 0.
 export const CHUTE = { cap: 7, stuck: 60 };
 // However good the goods, a hull is only mended so fast: percent a second, and how much of that can be saved up.
 export const MEND = { most: 4, saved: 5 };
-export const SCORES = { heal: 1.5, dividend: 0.75, payout: 0.03, wrap: 1.5, crate: 1.1 };
+// The same goes for growth from the shareholders, as a share of the level. A folded factory gets stuck sixteen times faster.
+export const PAYOUT = { most: 0.018, saved: 0.09 };
+export const SCORES = { heal: 1.5, dividend: 0.75, wrap: 1.5, crate: 1.1 };

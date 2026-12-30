@@ -2,7 +2,7 @@
 // and the bots all drive it through press, release, steer and tick.
 import { CREATURES } from "../data/creatures.js";
 import { CARD_PARTS, CORES, LAYERS, PARTS } from "../data/parts.js";
-import { CRATE, DOCK, FOLD_SCALE, FOLD_TICKS, GRID, GROWTH, HULL, IMPATIENCE, LEVELS, MEND, MOWN_GROWTH, POST, ROOTS, SCORES, SHOT, TICK } from "../data/tuning.js";
+import { CRATE, DOCK, FOLD_SCALE, FOLD_TICKS, GRID, GROWTH, HULL, IMPATIENCE, LEVELS, MEND, MOWN_GROWTH, PAYOUT, POST, ROOTS, SCORES, SHOT, TICK } from "../data/tuning.js";
 import { createRng } from "./rng.js";
 import { Ground, BARE, GRASS, FLOWER, BUSH, FENCE, ROOT, WATER } from "./ground.js";
 import { Factory, createDef, ration, at, survey } from "./factory.js";
@@ -36,6 +36,7 @@ export class Game {
     this.growth = 0;
     this.levelled = 0; // when this level began, in ticks at the wheel
     this.glue = MEND.saved; // how much of the hull could be mended right now
+    this.payable = PAYOUT.saved; // and how much of a level the shareholders could pay for
     this.hp = HULL.hp;
     this.held = new Set();
     this.stick = { x: 0, y: 0 };
@@ -447,7 +448,10 @@ export class Game {
       return true;
     }
     if (this.need === Infinity) return false; // nothing left to grow into
-    this.grow(Math.min(this.worth(kind, value), this.need * SCORES.payout));
+    // Past the limit it still takes what's stuck, so nothing jams. It just doesn't pay.
+    const paid = Math.min(this.worth(kind, value), this.need * this.payable);
+    this.payable -= paid / this.need;
+    if (paid) this.grow(paid);
     this.emit("dividend", { amount: value });
     return true;
   }
@@ -620,6 +624,7 @@ export class Game {
     this.tick++;
     this.stats.ticks++;
     this.glue = Math.min(MEND.saved, this.glue + MEND.most * TICK);
+    this.payable = Math.min(PAYOUT.saved, this.payable + PAYOUT.most * TICK);
     this.drive();
     this.mow();
     this.gather();

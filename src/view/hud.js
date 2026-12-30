@@ -1,5 +1,5 @@
 // The paperwork: every bit of text on screen. Rewritten only when it changes.
-import { GROUND, HULL, LEVELS, FOLD_TICKS, MEND } from "../data/tuning.js";
+import { GROUND, HULL, LEVELS, FOLD_TICKS, MEND, PAYOUT } from "../data/tuning.js";
 import { PARTS } from "../data/parts.js";
 import { describe, raw } from "../sim/product.js";
 import { isEdible } from "../sim/creatures.js";
@@ -209,8 +209,12 @@ export class Hud {
     });
     const { repair, dividend } = builder.report;
     const game = this.game;
-    const each = (kind, rate, whole) => (top && whole < Infinity ? `, up to ${Math.max(1, Math.round((game.worth(kind, rate * 60) / whole) * 100))}% a minute` : "");
-    const desks = [repair && `Mends hull${top ? `, up to ${Math.max(1, Math.round(Math.min(MEND.most * 60, game.worth("repair", repair * 60))))}% a minute` : ""}`, dividend ? `Pays growth${each("dividend", dividend, game.need)}` : def.cells.some((cell) => cell?.part === "dividend") && "Pays growth for whatever gets stuck", post && `Posts ${Math.round(post * 60)}/min straight out of the hull`].filter(Boolean);
+    const each = (kind, rate, whole, most) => (top && whole < Infinity ? `, up to ${Math.max(1, Math.round(Math.min(most, game.worth(kind, rate) / whole) * 6000))}% a minute` : "");
+    const desks = [
+      repair && `Mends hull${each("repair", repair, HULL.hp, MEND.most / HULL.hp)}`,
+      dividend ? `Pays growth${each("dividend", dividend, game.need, PAYOUT.most)}` : def.cells.some((cell) => cell?.part === "dividend") && "Pays growth for whatever gets stuck",
+      post && `Posts ${Math.round(post * 60)}/min straight out of the hull`,
+    ].filter(Boolean);
     // Where you are, from the hull inward.
     const trail = builder.path.slice(0, -1).map((id) => defs[id].name).join(" › ");
     const inside = top ? "" : `<p class="copies">In ${trail}. Every copy changes with it.</p>`;

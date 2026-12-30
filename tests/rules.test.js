@@ -10,7 +10,7 @@ import { BARE, ROOT, WATER } from "../src/sim/ground.js";
 import { shoot, stepPatches, stepShots } from "../src/sim/shots.js";
 import { CREATURES, WAVES } from "../src/data/creatures.js";
 import { CARD_PARTS, LAYERS, PARTS } from "../src/data/parts.js";
-import { FOLD_SCALE, MEND, SURGE, TICK } from "../src/data/tuning.js";
+import { FOLD_SCALE, MEND, PAYOUT, SURGE, TICK } from "../src/data/tuning.js";
 import { Demo } from "../src/view/demo.js";
 
 const line = (def, ...cells) => cells.forEach(([x, y, d, part = "belt", sub]) => (def.cells[at(x, y)] = { part, d, sub }));
@@ -356,6 +356,25 @@ test("the first thing out of a crate lands on whatever the crate hit", () => {
   const box = hitDamage(crate([raw("F"), raw("P"), raw("P"), raw("P")]));
   assert.ok(Math.abs(hurtBy(crate([raw("F"), raw("P"), raw("P"), raw("P")])) - box - hitDamage(raw("F"))) < 0.01);
   assert.ok(hurtBy(crate([wrap("fizz", raw("F")), raw("P"), raw("P"), raw("P")])) > box + hitDamage(wrap("fizz", raw("F"))), "and does there whatever it does");
+});
+
+test("the shareholders only pay so fast, but never let anything jam", () => {
+  const game = driving(2);
+  reach(game, "region");
+  const { need } = game;
+  let paid = 0;
+  game.grow = (amount) => (paid += amount);
+  for (let i = 0; i < 60 * 10; i++) {
+    game.creatures = [];
+    game.hp = 100;
+    game.factory.tick = () => {};
+    game.goods = [];
+    const before = paid;
+    game.step();
+    paid = before; // only what the chute pays counts here
+    for (let n = 0; n < 5; n++) assert.ok(game.env.sink("dividend", wrap("fry", raw("P"))));
+  }
+  assert.ok(paid > need * PAYOUT.most * 8 && paid <= need * (PAYOUT.saved + PAYOUT.most * 10) + 0.01, `${paid} of ${need} in 10 s`);
 });
 
 test("tapping again after placing a machine leaves it as it is", () => {

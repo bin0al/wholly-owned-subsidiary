@@ -25,7 +25,7 @@ Checks:
 - [ ] Bots finish runs without errors, a whole run stays between 8 and 14 minutes for the bot, and taken-or-passed-up win rates stay within 12 points for every machine
 - [ ] The busiest moment of class three holds 60 frames a second at 1920x1080 (`play smoke` only covers the opening, so measure this one from a checkpoint)
 
-State: built, and being checked for the second time by `game-critic`. Milestones 0 and 1 are done and live, and so are the fixes from the player's first runs.
+State: built, and being checked for the third and last time by `game-critic`. Milestones 0 and 1 are done and live, and so are the fixes from the player's first runs.
 
 What those runs said, to protect while building this:
 
