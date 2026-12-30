@@ -512,6 +512,7 @@ export class View {
   drawCreatures() {
     const { game } = this;
     const far = this.eye.y * 0.62 + 6;
+    const editing = game.mode === "build";
     for (const creature of game.creatures) {
       const { kind, r, x, y } = creature;
       if (Math.abs(x - this.follow.x) > far * this.camera.aspect || Math.abs(y - this.follow.y) > far) continue;
@@ -536,10 +537,12 @@ export class View {
         continue;
       }
       const crouch = creature.state === "walk" && kind.ai === "hop" && creature.t < 0.25 ? 0.75 : 1;
-      const over = kind.air && Math.hypot(x - game.player.x, y - game.player.y) < game.half * 2 + r;
-      const lift = (kind.air ? 0.7 : 0) + creature.lift + (over ? this.aside * 60 : 0);
+      // Whatever's beside the hull leaves the view while you edit: up if it flies, down if it doesn't.
+      const beside = Math.hypot(x - game.player.x, y - game.player.y) < game.half * 2 + r;
+      const lift = (kind.air ? 0.7 : 0) + creature.lift + (beside ? this.aside * (kind.air ? 60 : -8) : 0);
       this.creatures[looks].add(pose(x, lift + bob * r, y, creature.a + wind + (still ? 0 : Math.sin(pace) * 0.07), r, r * crouch * (1 + bob * 0.4), r), accent, tint, strength);
       if (still) this.effects.ice.add(pose(x, 0, y, creature.id, r * 1.05), LAYERS.ice.ink, null);
+      if (editing) continue; // tags and damage bars hang over the factory's edge
       if (canSwallow(game, creature)) this.factory.swarms.tag.add(pose(x, lift + r * (looks === "goose" ? 2.9 : 1.9) + 0.15 + bob * 0.4, y, Math.PI / 2, kind.home < game.tier ? 0.55 : 0.75 + r * 0.35));
       else if (!edible) this.drawHealth(creature, lift + r * (looks === "goose" ? 2.9 : 1.9) + 0.35);
     }

@@ -6,7 +6,7 @@ Newest first. Log choices that shape the game or would be awkward to undo, not e
 
 - A belt takes the shape of what feeds it: straight, round a corner, or several lines joining. A gap means nothing arrives. The rules work out what feeds each belt (`cell.feeds`), so the picture can't disagree with them.
 - Every row and column ends in a hatch, and a barrel comes out of whichever ones a line runs to, while it's being laid. Barrels used to wait until the factory closed, so the first two looked like the only places to fire from. The chimney looked like a third, so it ducks out of the way with the driver.
-- No warnings in the factory: nothing can hurt you there, and one covered the grid. Lightning already on its way gives you at least 0.7 seconds when you come back.
+- Nothing covers the factory while you're in it: no warnings, tags or damage bars, and whatever stands beside the hull ducks out of sight. One warning hid most of the grid, and a tall tree hid a column. Lightning already on its way gives you at least 0.7 seconds when you come back.
 - Names carry the joke and descriptions say what happens. "Finds its own customer" was only clear after seeing it.
 - Each card shows its machine working, by the real rules. A new layer needs targets in `SCENES` in `src/view/demo.js`; without them it borrows the fryer's.
 
