@@ -142,7 +142,7 @@ export class Hud {
       <section class="about"><h4>${PARTS[about].name}</h4><p>${PARTS[about].does}</p>${under?.part === "sub" ? `<p>${this.key("place")} on it with a belt in hand looks inside.</p>` : ""}</section>
       <section><h4>${top ? "Fired from the hull" : "Leaves this factory"}</h4>${out.join("")}${desks.length ? `<p class="desks">${desks.join(". ")}.</p>` : ""}</section>
       <footer>
-        <p>${this.key("place")} place, hold to drag</p><p>${this.key("remove")} lift out</p><p>${this.key("rotate")} turn</p><p>${this.key("cycle")} change part</p>
+        <p>${this.key("place")} place or drag</p><p>${this.key("remove")} lift out</p><p>${this.key("rotate")} turn</p><p>${this.key("cycle")} change part</p>
         <button class="go" data-do="press" data-value="${top ? "factory" : "back"}">${this.key(top ? "factory" : "back")} ${top ? "Back to work" : "Back out"}</button>
       </footer></div>`;
   }
@@ -177,7 +177,7 @@ export class Hud {
       ${row("Sales", stats.shots.toLocaleString("en"))}
       ${best ? row("Best seller", describe(best.product)) : ""}
       ${eaten.slice(0, 5).map(([name, count]) => row(`${plural(name)} processed`, count)).join("")}
-      ${row("Swallowed and thrown away", `${Math.round((stats.spilled / Math.max(1, stats.swallowed)) * 100)}%`)}
+      ${row("Swallowed and thrown away", `${Math.round((stats.spilledMass / Math.max(1, stats.swallowedMass)) * 100)}%`)}
       <p class="go">${this.key("place")} Incorporate again</p></div>`;
   }
 }

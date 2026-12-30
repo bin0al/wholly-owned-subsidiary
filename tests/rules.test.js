@@ -1,0 +1,212 @@
+// The promises the rules make. Each one would break the game quietly.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Game } from "../src/sim/game.js";
+import { Factory, createDef, survey, at } from "../src/sim/factory.js";
+import { Builder } from "../src/sim/builder.js";
+import { raw, wrap, crate, unpack, describe } from "../src/sim/product.js";
+import { spawn, isEdible, hashCreatures } from "../src/sim/creatures.js";
+import { shoot } from "../src/sim/shots.js";
+import { CREATURES, WAVES } from "../src/data/creatures.js";
+import { CARD_PARTS, LAYERS } from "../src/data/parts.js";
+
+const line = (def, ...cells) => cells.forEach(([x, y, d, part = "belt", sub]) => (def.cells[at(x, y)] = { part, d, sub }));
+const driving = (seed = 1) => {
+  const game = new Game(seed);
+  game.press("place");
+  return game;
+};
+const run = (game, ticks) => {
+  for (let i = 0; i < ticks; i++) {
+    game.step();
+    game.events.length = 0;
+  }
+};
+const reach = (game, name) => {
+  game.checkpoint(name);
+  if (game.mode === "folding") run(game, 400);
+  if (game.mode === "build") game.resume();
+};
+
+test("machines wrap in the order the line passes them", () => {
+  const defs = { a: createDef("a", "A", 1), b: createDef("b", "B", 1) };
+  line(defs.a, [0, 0, 2], [0, 1, 2, "fry"], [0, 2, 2, "fizz"], [0, 3, 3]);
+  line(defs.b, [0, 0, 2], [0, 1, 2, "fizz"], [0, 2, 2, "fry"], [0, 3, 3]);
+  assert.equal(survey(defs, "a").sides[3][0].product.id, "fizz(fry(F))");
+  assert.equal(survey(defs, "b").sides[3][0].product.id, "fry(fizz(F))");
+});
+
+test("the outermost layer opens first, and the rest flies on", () => {
+  const first = (product) => {
+    const game = driving();
+    game.creatures = [spawn(game, "goose", game.player.x + 8, game.player.y)];
+    game.creatures[0].hp = 1e6;
+    game.hash = hashCreatures(game.creatures);
+    game.events.length = 0;
+    shoot(game, product, game.player.x + 4, game.player.y, 0);
+    const opened = [];
+    for (let i = 0; i < 90; i++) {
+      game.creatures.length = 1;
+      game.step();
+      opened.push(...game.events.splice(0).filter(({ type }) => type === "open").map(({ op }) => op));
+      if (opened.length >= 2) break;
+    }
+    return opened.slice(0, 2);
+  };
+  assert.deepEqual(first(wrap("fry", wrap("ice", raw("P")))), ["fry", "ice"]);
+  assert.deepEqual(first(wrap("ice", wrap("fry", raw("P")))), ["ice", "fry"]);
+});
+
+test("four things leaving a folded factory by one side leave as a crate", () => {
+  const defs = { in: createDef("in", "In", 1), out: createDef("out", "Out", 2) };
+  line(defs.in, [0, 0, 2, "fry"], [0, 1, 3]);
+  line(defs.out, [0, 0, 1], [1, 0, 1], [2, 0, 2], [2, 1, 0, "sub", "in"], [1, 1, 3], [0, 1, 3]);
+  const made = survey(defs, "out").sides[3][0].product;
+  assert.equal(made.id, "[fry(F),fry(F),fry(F),fry(F)]");
+  assert.equal(describe(made), "4-Pack of Battered Fibre");
+});
+
+test("a wrapped crate shares its wrapping out when it's opened", () => {
+  const opened = unpack(wrap("fizz", crate([raw("F"), raw("P")])));
+  assert.deepEqual(opened.map(({ id }) => id), ["fizz(F)", "fizz(P)"]);
+});
+
+test("editing a folded factory changes every copy", () => {
+  const defs = { in: createDef("in", "In", 1), out: createDef("out", "Out", 2) };
+  line(defs.in, [0, 0, 3]);
+  line(defs.out, [0, 0, 2, "split"], [1, 0, 1], [2, 0, 1], [3, 0, 2], [3, 1, 0, "sub", "in"], [2, 1, 2], [2, 2, 3], [1, 2, 3], [0, 2, 3]);
+  line(defs.out, [0, 1, 0, "sub", "in"]);
+  const factory = new Factory(defs, "out");
+  const copies = factory.cells.filter((cell) => cell?.part === "sub").map((cell) => cell.nested);
+  assert.equal(copies.length, 2);
+  const builder = new Builder(defs, "out", { fry: 1 });
+  builder.setCursor(0, 1);
+  assert.ok(builder.enter());
+  builder.setCursor(0, 0);
+  builder.hold("fry");
+  builder.press();
+  builder.release();
+  const env = { dock: () => true, sink: () => true, spill() {} };
+  factory.tick(env);
+  for (const copy of copies) assert.equal(copy.cells[0].part, "fry");
+});
+
+test("nothing a line carries can jam a machine", () => {
+  const cargo = [raw("F"), raw("P"), raw("S"), wrap("fry", raw("S")), crate([raw("F"), wrap("ice", raw("P"))])];
+  for (const part of CARD_PARTS) {
+    const defs = { a: createDef("a", "A", 1) };
+    line(defs.a, [0, 0, 2], [2, 0, 3], [1, 0, 3], [4, 0, 3], [3, 0, 3], [0, 1, 2, part], [0, 2, 3]);
+    const factory = new Factory(defs, "a");
+    let out = 0;
+    const env = { dock: () => ++out, sink: () => ++out, spill() {} };
+    for (let i = 0; i < 3000; i++) {
+      if (i % 40 === 0) factory.feed(cargo[(i / 40) % cargo.length], env);
+      factory.tick(env);
+    }
+    assert.ok(out > 15, `${part} let only ${out} things through`);
+  }
+});
+
+test("lines that merge both get their turn", () => {
+  const defs = { a: createDef("a", "A", 1) };
+  line(defs.a, [0, 0, 1], [1, 0, 2], [2, 0, 3], [1, 1, 3], [0, 1, 3]);
+  const factory = new Factory(defs, "a");
+  const seen = { F: 0, P: 0 };
+  const env = { dock: (side, lane, item) => ++seen[item.kind], sink: () => true, spill() {} };
+  for (let i = 0; i < 2400; i++) {
+    if (i % 5 === 0) factory.feed(raw("F"), env), factory.feed(raw("P"), env);
+    factory.tick(env);
+  }
+  assert.ok(Math.abs(seen.F - seen.P) < 10, JSON.stringify(seen));
+});
+
+test("creatures never change; what changes is whether they fit in your mouth", () => {
+  const before = JSON.stringify(CREATURES);
+  const game = driving(4);
+  const beetle = () => spawn(game, "beetle", game.player.x + 10, game.player.y);
+  const early = beetle();
+  assert.equal(isEdible(game, early), false);
+  reach(game, "wasps");
+  const late = beetle();
+  assert.equal(isEdible(game, late), true);
+  assert.equal(late.hp, early.kind.hp);
+  assert.equal(JSON.stringify(CREATURES), before);
+  // Swallowed whole when met head on.
+  late.x = game.player.x + Math.cos(game.player.a) * (game.half + 0.5);
+  late.y = game.player.y + Math.sin(game.player.a) * (game.half + 0.5);
+  run(game, 1);
+  assert.ok(late.gone);
+  assert.ok(game.stats.eaten.Beetle > 0);
+});
+
+test("a frozen creature can be swallowed early", () => {
+  const game = driving(4);
+  const at = [game.player.x + Math.cos(game.player.a) * (game.half + 0.5), game.player.y + Math.sin(game.player.a) * (game.half + 0.5)];
+  const frozen = spawn(game, "beetle", ...at);
+  frozen.frozen = 2;
+  run(game, 1);
+  assert.ok(frozen.gone);
+});
+
+test("the factory you fold keeps running, goods and all", () => {
+  const game = driving(2);
+  game.steer(1, 0);
+  run(game, 400);
+  if (game.mode === "pick") game.choose(0), game.resume();
+  const running = game.factory;
+  const carried = running.cells.filter((cell) => cell?.slots[0].item).length;
+  const ticks = running.ticks;
+  reach(game, "fold");
+  const tile = game.factory.cells.find((cell) => cell?.part === "sub");
+  assert.equal(tile.nested, running);
+  assert.ok(carried > 0);
+  game.steer(1, 0);
+  run(game, 60);
+  assert.ok(running.ticks >= ticks + 200, "runs four times as fast in there");
+});
+
+test("only living ground sends creatures", () => {
+  const game = driving(5);
+  game.ground.cells.fill(0);
+  game.creatures = [];
+  run(game, 1200);
+  assert.equal(game.creatures.length, 0);
+});
+
+test("the editor lays lines by dragging, and lifts parts back into the tray", () => {
+  const defs = { a: createDef("a", "A", 1) };
+  const pool = { fry: 1 };
+  const builder = new Builder(defs, "a", pool);
+  builder.setCursor(0, 0);
+  builder.press();
+  for (const d of [2, 2, 3]) builder.move(d);
+  builder.release();
+  assert.deepEqual([0, 5, 10].map((i) => defs.a.cells[i].d), [2, 2, 3]);
+  builder.setCursor(0, 1);
+  builder.hold("fry");
+  builder.press();
+  builder.release();
+  assert.deepEqual({ part: defs.a.cells[5].part, d: defs.a.cells[5].d, left: pool.fry }, { part: "fry", d: 2, left: 0 });
+  assert.equal(survey(defs, "a").sides[3][0].product.id, "fry(F)");
+  builder.remove();
+  assert.equal(pool.fry, 1);
+  assert.equal(builder.hand, "fry");
+});
+
+test("the same seed and the same driving give the same run", () => {
+  const play = () => {
+    const game = driving(11);
+    for (let i = 0; i < 2400; i++) {
+      game.steer(Math.cos(i / 90), Math.sin(i / 70));
+      if (game.mode === "pick") game.choose(i % 3), game.resume();
+      game.step();
+    }
+    return JSON.stringify(game.snapshot());
+  };
+  assert.equal(play(), play());
+});
+
+test("every wave names a creature, and every layer does something on opening", () => {
+  for (const levels of Object.values(WAVES)) for (const wave of Object.values(levels)) for (const [name] of wave) assert.ok(CREATURES[name], name);
+  for (const [op, layer] of Object.entries(LAYERS)) assert.ok(layer.open && layer.machine && layer.does, op);
+});

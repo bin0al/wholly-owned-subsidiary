@@ -67,7 +67,7 @@ export class FactoryView {
       const side = t < 0.5 ? slot.from : cell.part === "bridge" ? opposite(slot.from) : cell.part === "split" ? exits(cell)[cell.turn] : cell.d;
       const far = Math.abs(t - 0.5) * 0.98;
       const lift = cell.part === "bridge" && slot.from % 2 ? 0.24 : 0.08;
-      this.drawProduct(slot.item, matrix, x + Math.cos(side * QUARTER) * far, lift, z + Math.sin(side * QUARTER) * far, 0, 0.5, depth);
+      this.drawProduct(slot.item, matrix, x + Math.cos(side * QUARTER) * far, lift, z + Math.sin(side * QUARTER) * far, 0, 0.62, depth);
     }
     cell.hold.forEach((product, i) => this.drawProduct(product, matrix, x - 0.06, 0.62, z + (i - 0.5) * 0.24, 0, 0.26, depth + 1));
   }

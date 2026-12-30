@@ -64,7 +64,7 @@ function build(game, rng) {
         const [name, sub] = part.split(":");
         spare.cells[i] = sub ? { part: name, d: 0, sub } : { part: name, d: cell.d };
         const report = survey({ ...game.defs, [spare.id]: spare }, spare.id, 10);
-        let score = rng.next() * 2 + report.repair * 1.5 + report.dividend;
+        let score = rng.next() * 2 + Math.min(report.repair, 3) + report.dividend * 0.2;
         for (const side of report.sides) for (const { product, rate } of side || []) score += rate * product.price;
         if (score > bestScore) [best, bestScore] = [i, score];
       }

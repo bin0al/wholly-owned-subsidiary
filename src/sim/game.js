@@ -2,7 +2,7 @@
 // and the bots all drive it through press, release, steer and tick.
 import { CREATURES } from "../data/creatures.js";
 import { CARD_PARTS, CORES, KINDS, LAYERS, PARTS } from "../data/parts.js";
-import { DOCK, FOLD_SCALE, FOLD_TICKS, GRID, GROWTH, HULL, LEVELS, SCORES, SHOT, TICK } from "../data/tuning.js";
+import { DOCK, FOLD_SCALE, FOLD_TICKS, GRID, GROWTH, HULL, LEVELS, MOWN_GROWTH, SCORES, SHOT, TICK } from "../data/tuning.js";
 import { createRng } from "./rng.js";
 import { Ground, BARE, GRASS, FLOWER, BUSH, FENCE } from "./ground.js";
 import { Factory, createDef, ration, at } from "./factory.js";
@@ -44,7 +44,7 @@ export class Game {
     this.cards = [];
     this.menu = 0;
     this.news = [];
-    this.stats = { eaten: {}, fired: {}, shots: 0, spilled: 0, swallowed: 0, hurt: {}, ticks: 0, picks: [], bare: 0 };
+    this.stats = { eaten: {}, fired: {}, shots: 0, spilledMass: 0, swallowedMass: 0, hurt: {}, ticks: 0, picks: [], bare: 0 };
     this.events = [];
     this.log = [];
 
@@ -63,7 +63,7 @@ export class Game {
     this.env = {
       dock: (side, lane, product) => this.fire(side, lane, product),
       sink: (kind, product) => this.cashIn(kind, product),
-      spill: () => this.stats.spilled++,
+      spill: (product) => (this.stats.spilledMass += product.mass),
     };
   }
 
@@ -328,13 +328,13 @@ export class Game {
     this.meal[kind] += amount;
     while (this.meal[kind] >= 1) {
       this.meal[kind]--;
-      this.stomach(ration([kind, kind, kind, kind], this.tier), CORES[kind].price);
+      this.stomach(ration([kind, kind, kind, kind], this.tier), CORES[kind].price * MOWN_GROWTH);
     }
   }
 
   stomach(product, growth) {
     this.factory.feed(product, this.env);
-    this.stats.swallowed++;
+    this.stats.swallowedMass += product.mass;
     this.grow(growth);
     this.emit("swallow", { kind: product.kind });
   }

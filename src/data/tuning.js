@@ -19,14 +19,17 @@ export const HULL = {
 };
 
 export const GROUND = {
-  1: { size: 104, name: "The Lawn", grass: 0.045, flower: 0.13, bush: 0.7, bushLevel: 3, flora: ["Grass", "Dandelions", "Shrubs"] },
-  2: { size: 144, name: "The County", grass: 0.045, flower: 0.13, bush: 0.7, bushLevel: 3, flora: ["Meadow", "Orchard", "Woodland"] },
+  1: { size: 104, name: "The Lawn", grass: 0.12, flower: 0.34, bush: 1.6, bushLevel: 3, flora: ["Grass", "Dandelions", "Shrubs"] },
+  2: { size: 144, name: "The County", grass: 0.12, flower: 0.34, bush: 1.6, bushLevel: 3, flora: ["Meadow", "Orchard", "Woodland"] },
 };
+
+// Mowing is mostly ammunition; animals are mostly growth.
+export const MOWN_GROWTH = 0.3;
 
 // Growth needed to leave each level.
 export const GROWTH = {
-  1: [0, 24, 46, 74, 104, 140, 185, 240],
-  2: [0, 70, 100, 135, 175, 215, 260, Infinity],
+  1: [0, 24, 62, 100, 135, 170, 205, 245],
+  2: [0, 100, 135, 170, 210, 250, 300, Infinity],
 };
 
 export const DOCK = { cooldown: 9, range: 11.5, arc: 1.2 };
