@@ -57,6 +57,8 @@ function paintProduct(g, product, size, line = 3) {
   }
   square(g, inside * 1.1, 0xb8854f, line);
   const { items } = heart;
+  // A crate of one thing shows that thing, big. Four small ones turn to soot.
+  if (items.every((item) => item === items[0])) return paintProduct(g, items[0], inside * 0.86, line);
   items.forEach((item, i) => {
     const angle = (i / items.length) * Math.PI * 2 + Math.PI / 4;
     g.save();

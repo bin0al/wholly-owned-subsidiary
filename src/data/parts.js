@@ -39,7 +39,7 @@ export const LAYERS = {
     machine: "Flash Freezer",
     ink: 0xbfe9f7,
     does: "Freezes on opening. Frozen food can be swallowed a few sizes early.",
-    open: { freeze: { radius: 1.15, seconds: 2.4 } },
+    open: { freeze: { radius: 1.05, seconds: 2 } },
   },
 };
 
@@ -61,8 +61,8 @@ export const PARTS = {
   ...layerParts,
   bundle: { name: "Variety Packer", does: "Boxes any three things together. The box bursts on opening.", ink: 0xb8854f, time: 20, weight: 6 },
   repair: { name: "Warranty Desk", does: "Turns goods into hull. More layers mend more. Waits when the hull is full.", ink: 0x2b49d6, time: 24, weight: 5, sink: "repair" },
-  dividend: { name: "Shareholder Chute", does: "Takes every second thing as growth, and anything that's stuck. The rest moves on. More layers pay better.", ink: 0x1c1a1f, time: 24, weight: 6, cut: "dividend" },
-  sub: { name: "Subsidiary", does: "A whole factory in one tile. Crates in at the front, crates out where its belts left the hull.", ink: 0x2b49d6, weight: 0 },
+  dividend: { name: "Shareholder Chute", does: "Lets things through. Anything that gets stuck is paid out as growth instead. More layers pay better.", ink: 0x1c1a1f, time: 24, weight: 6, cut: "dividend", patience: 20 },
+  sub: { name: "Subsidiary", does: "A whole factory in one tile. Crates in at the front, crates out where its belts left the hull, or round to a side with a belt.", ink: 0x2b49d6, weight: 0 },
 };
 
 export const FREE_PARTS = ["belt", "split", "bridge"];

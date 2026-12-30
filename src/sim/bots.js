@@ -2,11 +2,11 @@
 import { createRng } from "./rng.js";
 import { GRID } from "../data/tuning.js";
 import { BARE, BUSH, FENCE } from "./ground.js";
-import { canSwallow, isEdible } from "./creatures.js";
+import { canSwallow } from "./creatures.js";
 import { survey } from "./factory.js";
 
 // Drives toward food and away from trouble; puts each new part where it does most.
-function mower(game, rng) {
+function mower(game, rng, { always, never } = {}) {
   if (game.mode === "drive") {
     if (game.tick % 8) return;
     const { player } = game;
@@ -25,7 +25,7 @@ function mower(game, rng) {
       }
       for (const good of game.goods) score += pull(player, good, cos, sin, 5);
       for (const creature of game.creatures) {
-        if (creature.kind.boss && !isEdible(game, creature)) continue;
+        if (creature.kind.boss && !canSwallow(game, creature)) continue;
         score += canSwallow(game, creature) ? pull(player, creature, cos, sin, creature.kind.boss ? 500 : 7) : -pull(player, creature, cos, sin, creature.kind.damage * 0.9);
       }
       for (const bolt of game.bolts) score -= pull(player, bolt, cos, sin, 14);
@@ -33,7 +33,9 @@ function mower(game, rng) {
     }
     game.steer(x, y);
   } else if (game.mode === "pick") {
-    if (game.modeTicks > 13) game.choose(rng.int(game.cards.length));
+    if (game.modeTicks <= 13) return;
+    const liked = game.cards.flatMap((card, i) => (card === never ? [] : [i]));
+    game.choose(game.cards.includes(always) ? game.cards.indexOf(always) : rng.pick(liked));
   } else if (game.mode === "build") {
     build(game, rng);
     game.resume();
@@ -60,8 +62,8 @@ export function build(game, rng) {
         const cell = builder.def.cells[i];
         if (!cell || cell.part !== "belt") continue;
         const spare = { ...builder.def, cells: JSON.parse(before) };
-        const [name, sub] = part.split(":");
-        spare.cells[i] = sub ? { part: name, d: 0, sub } : { part: name, d: cell.d };
+        builder.setCursor(i % GRID, Math.floor(i / GRID));
+        spare.cells[i] = builder.shaped(part);
         const report = survey({ ...game.defs, [spare.id]: spare }, spare.id, 10);
         let score = rng.next() * 2 + Math.min(report.repair, 3) + report.dividend * 0.2;
         for (const side of report.sides) for (const { product, rate } of side || []) score += rate * product.price;
@@ -94,7 +96,7 @@ function fumbler(game, rng) {
 
 export const BOTS = { mower, fumbler };
 
-export function playRun(Game, seed, botName, { limit = 60 * 60 * 25, from } = {}) {
+export function playRun(Game, seed, botName, { limit = 60 * 60 * 25, from, taste } = {}) {
   const bot = BOTS[botName];
   if (!bot) throw new Error(`No bot "${botName}". There are: ${Object.keys(BOTS).join(", ")}`);
   const game = new Game(seed);
@@ -102,7 +104,7 @@ export function playRun(Game, seed, botName, { limit = 60 * 60 * 25, from } = {}
   const levels = [];
   if (from) game.checkpoint(from);
   for (let i = 0; i < limit && game.mode !== "dead" && game.mode !== "won"; i++) {
-    bot(game, rng);
+    bot(game, rng, taste);
     game.step();
     for (const event of game.events) if (event.type === "level" || event.type === "fold") levels.push([`${event.tier}.${event.level || 1}`, Math.round(event.tick / 60)]);
     game.events.length = 0;

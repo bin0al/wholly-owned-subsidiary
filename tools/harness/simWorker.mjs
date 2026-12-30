@@ -4,7 +4,7 @@ import { Game } from "../../src/sim/game.js";
 import { playRun } from "../../src/sim/bots.js";
 
 for (const seed of workerData.seeds) {
-  const { game, levels } = playRun(Game, seed, workerData.bot);
+  const { game, levels } = playRun(Game, seed, workerData.bot, { taste: workerData.taste });
   const { stats } = game;
   parentPort.postMessage({
     seed,

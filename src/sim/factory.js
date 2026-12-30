@@ -163,14 +163,13 @@ export class Factory {
           cell.worked = 10;
         }
       } else if (part.cut) {
-        // One for the shareholders, one for the line. What can't move on is theirs as well.
-        if (!cell.turn && this.send(cell, cell.d, slot.item, env)) cell.turn = 1;
-        else {
-          env.sink(part.cut, slot.item);
-          cell.turn = 0;
+        // What moves, moves on. What doesn't belongs to the shareholders.
+        if (this.send(cell, cell.d, slot.item, env)) slot.item = null;
+        else if (++cell.turn >= part.patience && env.sink(part.cut, slot.item)) {
+          slot.item = null;
           cell.worked = 10;
         }
-        slot.item = null;
+        if (!slot.item) cell.turn = 0;
       } else if (cell.part === "split") {
         const outs = exits(cell);
         for (let i = 0; i < 3; i++) {
@@ -210,8 +209,22 @@ export class Factory {
         cell.pace[side] = PARTS.belt.time;
         cell.worked = 10;
       }
-      if (cell.ready[side] && !cell.pace[side] && this.send(cell, (side + cell.d) % 4, cell.ready[side], env)) cell.ready[side] = null;
+      if (cell.ready[side] && !cell.pace[side] && this.send(cell, this.outlet(cell, side), cell.ready[side], env)) cell.ready[side] = null;
     }
+  }
+
+  // Where crates from one side of a subsidiary go: straight out if that leads
+  // anywhere, otherwise round to a side that does.
+  outlet(cell, side) {
+    const ways = [side, ...[1, 2, 3].filter((other) => other !== side)].map((way) => (way + cell.d) % 4);
+    return ways.find((d) => this.leads(cell, d)) ?? ways[0];
+  }
+
+  leads(cell, d) {
+    const index = at(cell.x + DX[d], cell.y + DY[d]);
+    if (index < 0) return d !== 0;
+    const next = this.cells[index];
+    return Boolean(next) && takesFrom(next, opposite(d));
   }
 
   send(cell, d, item, env) {

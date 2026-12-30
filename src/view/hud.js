@@ -22,7 +22,7 @@ const MEMOS = [
 
 const LAST = {
   1: "One more bar and we merge. You may feel some pressure.",
-  2: "There is one item left on the menu. It has seen you.",
+  2: "There is one item left on the menu. It will need shooting down.",
 };
 
 const list = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
@@ -177,7 +177,7 @@ export class Hud {
     const { repair, dividend } = builder.report;
     const game = this.game;
     const each = (kind, rate, whole) => (top && whole < Infinity ? `, up to ${Math.max(1, Math.round((game.worth(kind, rate * 60) / whole) * 100))}% a minute` : "");
-    const desks = [repair && `Mends hull${each("repair", repair, HULL.hp)}`, dividend && `Pays growth${each("dividend", dividend, game.need)}`].filter(Boolean);
+    const desks = [repair && `Mends hull${each("repair", repair, HULL.hp)}`, dividend ? `Pays growth${each("dividend", dividend, game.need)}` : def.cells.some((cell) => cell?.part === "dividend") && "Pays growth for whatever gets stuck"].filter(Boolean);
     const inside = top ? "" : `<p class="copies">Every copy of this factory changes with it.</p>`;
     return `<div class="desk">
       <header><p>${top ? "Factory floor" : "Inside a subsidiary"}</p><h2>${def.name}</h2>${inside}</header>

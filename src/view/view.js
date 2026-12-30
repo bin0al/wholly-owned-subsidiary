@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { LAYERS, CORES } from "../data/parts.js";
 import { CREATURES } from "../data/creatures.js";
 import { FOLD_SCALE, FOLD_TICKS, GRID } from "../data/tuning.js";
-import { isEdible, canSwallow } from "../sim/creatures.js";
+import { isEdible, canSwallow, isTarget } from "../sim/creatures.js";
 import { exits, at, DX, DY } from "../sim/factory.js";
 import { INK, Swarm, finishSwarms, inkMaterial, outline, pose, uniforms, within } from "./ink.js";
 import { NATURAL, creatures, effects, machine } from "./models.js";
@@ -51,6 +51,7 @@ export class View {
     this.samples = []; // what a trial run would have fired
     this.trash = []; // swallowed, and nowhere to put it
     this.settling = false;
+    this.sunk = 0; // how far down the weather has come
     this.recoil = new Map();
     this.roll = 0;
     this.time = 0;
@@ -183,7 +184,7 @@ export class View {
     this.settling = this.eye.distanceTo(eye) > eye.y * 0.004;
     this.shake *= 0.86;
     this.bits.forEach(fall);
-    if (game.mode === "drive") this.trash.forEach(fall);
+    this.trash.forEach(fall);
     this.trash = this.trash.filter((junk) => junk.t > 0);
     this.bits = this.bits.filter((bit) => bit.t > 0);
     for (const ring of this.rings) ring.t -= 1 / 60;
@@ -257,6 +258,11 @@ export class View {
       case "eat":
         this.burst(event.x, event.y, 0.5, [INK.paper, CORES.P.ink], 7, 3.5, 0.15);
         this.ring(event.x, event.y, event.r * 1.6, INK.paper, 0.22);
+        break;
+      case "sunk":
+        this.ring(event.x, event.y, 6, INK.paper, 0.5);
+        this.burst(event.x, event.y, 3, [0xb8c2d2, INK.paper], 26, 7, 0.3);
+        this.shake = 0.6;
         break;
       case "bite":
         this.burst(event.x, event.y, 1.6, [0xb8c2d2, INK.paper, CORES.S.ink], 34, 9, 0.38);
@@ -464,7 +470,7 @@ export class View {
     const lift = cell ? (cell.part === "belt" ? 0.12 : 0.72) : 0.05;
     factory.drawCursor(matrix, builder.x, builder.y, lift, INK.paper);
     const held = hand !== "belt" || !cell;
-    if (held && builder.fits(hand) && !builder.drag && !(cell && hand.startsWith("sub"))) factory.drawGhost(matrix, hand, builder.x, builder.y, cell && cell.part !== "sub" ? cell.d : builder.guess(), lift + 0.12 + Math.sin(this.time * 5) * 0.05);
+    if (held && builder.fits(hand) && !builder.drag && !(cell && hand.startsWith("sub"))) factory.drawGhost(matrix, hand, builder.x, builder.y, builder.shaped(hand).d, lift + 0.12 + Math.sin(this.time * 5) * 0.05);
   }
 
   drawCreatures() {
@@ -474,7 +480,7 @@ export class View {
       const { kind, r, x, y } = creature;
       if (Math.abs(x - this.follow.x) > far * this.camera.aspect || Math.abs(y - this.follow.y) > far) continue;
       const looks = kind.looks || creature.type;
-      const edible = isEdible(game, creature);
+      const edible = kind.boss ? canSwallow(game, creature) : isEdible(game, creature);
       const accent = edible ? NATURAL[looks] : INK.danger;
       let tint = null;
       let strength = 1;
@@ -485,11 +491,12 @@ export class View {
       const wind = creature.state === "windup" ? Math.sin(this.time * 60) * 0.1 : 0;
       const bob = still ? 0 : Math.abs(Math.sin(pace)) * 0.12;
       if (creature.type === "storm") {
-        const height = edible ? 2.2 : 6.2;
+        this.sunk += ((edible ? 1 : 0) - this.sunk) * 0.09;
+        const height = 6.2 - 4 * this.sunk;
         const gulp = creature.bite > 0.9 ? 1 + Math.sin(this.time * 50) * 0.12 : 1;
         this.creatures.storm.add(pose(x, height + Math.sin(this.time) * 0.3, y, Math.sin(this.time * 0.2) * 0.4, r * gulp, r * (creature.state === "retreat" ? 0.6 : 1), r / gulp), accent, tint, strength);
         if (edible) this.factory.swarms.tag.add(pose(x, height + r * 0.75, y, Math.PI / 2, 1.9));
-        else this.drawHealth(creature, height + r);
+        else this.drawHealth({ ...creature, y: y + r * 0.9 }, height + 0.4);
         continue;
       }
       const crouch = creature.state === "walk" && kind.ai === "hop" && creature.t < 0.25 ? 0.75 : 1;
@@ -502,10 +509,10 @@ export class View {
   }
 
   // Only for things you've hurt and can't eat yet.
-  drawHealth({ hp, kind, x, y, r }, height) {
-    if (hp >= kind.hp) return;
+  drawHealth({ hp, kind, full = kind.hp, x, y, r }, height) {
+    if (hp >= full) return;
     const wide = 0.5 + r * 0.9;
-    const left = Math.max(0, hp / kind.hp) * wide;
+    const left = Math.max(0, hp / full) * wide;
     this.effects.bit.add(pose(x, height, y, 0, wide + 0.12, 0.05, 0.24), INK.black);
     this.effects.bit.add(pose(x - (wide - left) / 2, height + 0.06, y, 0, left, 0.05, 0.11), INK.paper);
   }
@@ -540,6 +547,9 @@ export class View {
       const t = 1 - bolt.t / bolt.whole;
       fx.disc.add(pose(bolt.x, 0.05, bolt.y, 0, bolt.r * t), INK.danger);
       fx.ring.add(pose(bolt.x, 0.06, bolt.y, 0, bolt.r), INK.danger);
+      // And again above the hull, or the one that's about to hit you is the one you can't see.
+      const over = Math.hypot(bolt.x - game.player.x, bolt.y - game.player.y) < game.half * 1.5 + bolt.r;
+      if (over) for (const r of [bolt.r, bolt.r * t]) fx.ring.add(pose(bolt.x, game.half * 0.95, bolt.y, 0, r), INK.danger);
     }
     for (const strike of this.strikes || []) if (this.time - strike.at < 0.16) fx.bolt.add(pose(strike.x, 0, strike.y, this.time * 9, 1.1), INK.paper);
     for (const ring of this.rings) {

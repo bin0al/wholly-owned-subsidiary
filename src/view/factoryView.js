@@ -111,6 +111,6 @@ export class FactoryView {
   drawGhost(matrix, hand, x, y, d, lift) {
     const middle = (GRID - 1) / 2;
     const part = hand.split(":")[0];
-    this.swarms[part].add(within(matrix, middle - y, lift, x - middle, part === "bridge" || part === "sub" ? 0 : d * QUARTER, 0.8, 0.8, 0.8, pool[9]), INK.paper, INK.paper, 0.35);
+    this.swarms[part].add(within(matrix, middle - y, lift, x - middle, part === "bridge" ? 0 : d * QUARTER, 0.8, 0.8, 0.8, pool[9]), INK.paper, INK.paper, 0.35);
   }
 }

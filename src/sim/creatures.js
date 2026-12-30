@@ -35,9 +35,12 @@ export function spawn(game, type, x, y, shrink = 1) {
 
 export const isEdible = (game, creature) => rank(creature.kind.edible) <= rank([game.tier, game.level]);
 
+// The weather is on the menu before it's within reach: it has to be shot down first.
+export const isTarget = (game, creature) => creature.state !== "retreat" && creature.state !== "sunk" && (!isEdible(game, creature) || Boolean(creature.kind.boss));
+
 // Frozen food keeps: you can get it down up to three levels early.
 export const canSwallow = (game, creature) =>
-  isEdible(game, creature) || (creature.frozen > 0 && !creature.kind.boss && rank(creature.kind.edible) <= rank([game.tier, game.level]) + 3);
+  (isEdible(game, creature) && (!creature.kind.boss || creature.state === "sunk")) || (creature.frozen > 0 && !creature.kind.boss && rank(creature.kind.edible) <= rank([game.tier, game.level]) + 3);
 
 // Only living ground sends anything.
 export function runSpawns(game) {
@@ -109,12 +112,20 @@ function flee(game, creature, dx, dy, far, pace) {
   walk(creature, -dx + dy * side, -dy - dx * side, speed * pace);
 }
 
-// The last thing on the menu runs, but never out of reach, and it's still weather.
+// The last thing on the menu circles within range of your guns until they bring it down. Then it runs.
 function lead(game, creature, dx, dy, far, pace) {
-  const side = Math.sin(game.tick * 0.02 + creature.id) * 0.8;
-  if (far < 12) walk(creature, -dx + dy * side, -dy - dx * side, HULL.speed * 0.64 * pace);
-  else if (far > 17) walk(creature, dx, dy, HULL.speed * 1.3 * pace);
-  else walk(creature, dy * creature.spin, -dx * creature.spin, HULL.speed * 0.35 * pace);
+  creature.full ??= creature.hp = creature.kind.helping;
+  if (creature.state === "sunk") {
+    const side = Math.sin(game.tick * 0.02 + creature.id) * 0.8;
+    if (far > 14) walk(creature, dx, dy, HULL.speed * 0.5 * pace);
+    else walk(creature, -dx + dy * side, -dy - dx * side, HULL.speed * 0.5 * pace);
+    if (creature.t > 0) return;
+    creature.hp = creature.full; // too slow: it's up again
+    change(creature, "walk", 1.5);
+  }
+  const pull = Math.max(-1, Math.min(1, (far - 8.5) * 0.3));
+  const [x, y] = [dx * pull - dy * creature.spin * 0.6, dy * pull + dx * creature.spin * 0.6];
+  walk(creature, x, y, HULL.speed * (far > 13 ? 1.25 : 0.6) * pace);
 }
 
 const AI = {
@@ -188,6 +199,8 @@ const AI = {
     else if (far > 3) walk(creature, dx, dy, creature.kind.speed * pace);
     if (creature.t > 0 || far > (hunted ? 20 : 14)) return;
     creature.t = hunted ? 2.6 : 2.1;
+    if (hunted) game.damage(creature, creature.full * 0.07, true); // it rains itself out in the end
+    if (creature.state === "sunk") return;
     const { player } = game;
     for (let i = 0; i < (hunted ? 2 : 3); i++) {
       const lead = i * 0.55;

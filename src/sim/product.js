@@ -61,7 +61,7 @@ export function describe(product, words = 3, packed = false) {
   if (product.type === "core") return CORES[product.kind].name;
   if (product.type === "layer") return adjectives(product, words, packed);
   if (packed) return `${product.items.length}-Pack`;
-  const names = [...new Set(product.items.map((item) => describe(item, 2, true)))];
+  const names = [...new Set(product.items.map((item) => describe(item, 3, true)))];
   if (names.length === 1) return `${product.items.length}-Pack of ${names[0]}${/-Pack$/.test(names[0]) ? "s" : ""}`;
   return `Assorted ${product.items.length}-Pack`;
 }

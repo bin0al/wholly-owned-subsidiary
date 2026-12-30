@@ -94,6 +94,14 @@ export class Builder {
     this.drag.moved = true;
   }
 
+  // What a part would become here: turned along the line, or, for a factory, to face what feeds it.
+  shaped(hand) {
+    const [part, sub] = hand.split(":");
+    if (sub) return { part, d: opposite(this.guess()), sub };
+    const { cell } = this;
+    return { part, d: cell && cell.part !== "bridge" && cell.part !== "sub" ? cell.d : this.guess() };
+  }
+
   press() {
     const cell = this.cell;
     this.drag = { moved: false, fresh: !cell };
@@ -103,7 +111,7 @@ export class Builder {
     }
     if (cell && samePart(cell, this.hand)) return;
     if (cell && cell.part === "sub") return;
-    this.put(this.hand, cell && cell.part !== "bridge" ? cell.d : this.guess());
+    this.put(this.hand, this.shaped(this.hand).d);
     this.drag.fresh = true;
   }
 
@@ -124,7 +132,7 @@ export class Builder {
       this.pool[hand]--;
       if (!this.pool[hand] && this.hand === hand) this.hand = "belt";
     }
-    this.def.cells[at(this.x, this.y)] = sub ? { part, d: 0, sub } : { part, d };
+    this.def.cells[at(this.x, this.y)] = sub ? { part, d, sub } : { part, d };
     this.touch();
     return true;
   }

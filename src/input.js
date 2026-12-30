@@ -48,7 +48,12 @@ export class Input {
       this.game.steer(0, 0);
     });
     surface.addEventListener("contextmenu", (event) => event.preventDefault());
-    surface.addEventListener("wheel", () => this.game.mode === "build" && this.game.press("rotate"), { passive: true });
+    // A notch of a wheel is one big step; a swipe on a trackpad is dozens of small ones.
+    surface.addEventListener("wheel", (event) => {
+      const fresh = event.timeStamp - (this.wheeled ?? -1e3) > 160;
+      this.wheeled = event.timeStamp;
+      if (this.game.mode === "build" && (fresh || event.deltaMode > 0 || Math.abs(event.deltaY) >= 90)) this.game.press("rotate");
+    }, { passive: true });
   }
 
   use(device) {

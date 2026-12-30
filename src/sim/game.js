@@ -8,7 +8,7 @@ import { Ground, BARE, FLOWER, BUSH, FENCE } from "./ground.js";
 import { Factory, createDef, ration, at, survey } from "./factory.js";
 import { Builder } from "./builder.js";
 import { describe, peel, rawCrate, raw } from "./product.js";
-import { isEdible, runSpawns, stepBolts, stepCreatures, near, spawn } from "./creatures.js";
+import { isEdible, isTarget, runSpawns, stepBolts, stepCreatures, near, spawn } from "./creatures.js";
 import { shoot, stepPatches, stepShots } from "./shots.js";
 import { build } from "./bots.js";
 
@@ -342,10 +342,10 @@ export class Game {
     let best = null;
     let bestFar = DOCK.range + this.half;
     for (const creature of near(this, player.x, player.y, bestFar)) {
-      if (isEdible(this, creature) || !creature.kind.damage || creature.state === "retreat") continue;
+      if (!isTarget(this, creature) || !creature.kind.damage) continue;
       const dx = creature.x - player.x;
       const dy = creature.y - player.y;
-      const far = Math.hypot(dx, dy) + (creature.kind.boss ? 5 : 0);
+      const far = Math.hypot(dx, dy) + (creature.kind.boss && !isEdible(this, creature) ? 5 : 0);
       if (far >= bestFar) continue;
       const off = Math.atan2(dy, dx) - facing;
       if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > DOCK.arc) continue;
@@ -369,6 +369,7 @@ export class Game {
       this.emit("mend", { amount: mended });
       return true;
     }
+    if (this.need === Infinity) return false; // nothing left to grow into
     this.grow(this.worth(kind, value));
     this.emit("dividend", { amount: value });
     return true;
@@ -411,9 +412,12 @@ export class Game {
     creature.left = (creature.left ?? kind.helpings) - 1;
     if (!creature.left) return this.eat(creature);
     const away = Math.atan2(creature.y - this.player.y, creature.x - this.player.x);
-    creature.kx = Math.cos(away) * 78;
-    creature.ky = Math.sin(away) * 78;
+    creature.kx = Math.cos(away) * 50;
+    creature.ky = Math.sin(away) * 50;
     creature.bite = 1.4;
+    creature.state = "walk";
+    creature.t = 1.5;
+    creature.hp = creature.full;
     creature.r = kind.r * (0.45 + (0.55 * creature.left) / kind.helpings);
     for (const [product, growth] of this.contents(kind).slice(0, 2)) this.stomach(product, growth);
     this.emit("bite", { name: kind.name, x: creature.x, y: creature.y, left: creature.left });
@@ -430,6 +434,12 @@ export class Game {
     creature.hp -= amount;
     if (!quiet) creature.flash = 5;
     if (creature.hp > 0) return;
+    if (creature.kind.boss && isEdible(this, creature)) {
+      creature.state = "sunk";
+      creature.t = 7;
+      creature.hp = 0;
+      return this.emit("sunk", { x: creature.x, y: creature.y });
+    }
     if (creature.kind.boss) {
       creature.state = "retreat";
       creature.t = 14;

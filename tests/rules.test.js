@@ -5,7 +5,7 @@ import { Game } from "../src/sim/game.js";
 import { Factory, createDef, survey, at } from "../src/sim/factory.js";
 import { Builder } from "../src/sim/builder.js";
 import { raw, wrap, crate, unpack, describe } from "../src/sim/product.js";
-import { spawn, isEdible, hashCreatures } from "../src/sim/creatures.js";
+import { spawn, isEdible, isTarget, canSwallow, hashCreatures } from "../src/sim/creatures.js";
 import { shoot } from "../src/sim/shots.js";
 import { CREATURES, WAVES } from "../src/data/creatures.js";
 import { CARD_PARTS, LAYERS } from "../src/data/parts.js";
@@ -260,7 +260,7 @@ test("a factory can't be put inside itself, and the right copy opens", () => {
   run(game, 120);
 });
 
-test("a Shareholder Chute takes a cut of a line, and all of it when the line is stuck", () => {
+test("a Shareholder Chute leaves a moving line alone, and pays out what gets stuck", () => {
   const defs = { a: createDef("a", "A", 1) };
   line(defs.a, [0, 0, 2], [0, 1, 2, "dividend"], [0, 2, 3]);
   const count = (open) => {
@@ -274,7 +274,7 @@ test("a Shareholder Chute takes a cut of a line, and all of it when the line is 
     return seen;
   };
   const flowing = count(true);
-  assert.ok(Math.abs(flowing.fired - flowing.cut) <= 1 && flowing.fired > 20, JSON.stringify(flowing));
+  assert.ok(flowing.cut === 0 && flowing.fired > 50, JSON.stringify(flowing));
   const stuck = count(false);
   assert.ok(stuck.cut > 50 && !stuck.fired, JSON.stringify(stuck));
 });
@@ -308,4 +308,37 @@ test("a folded company is named after what it makes now", () => {
   game.defs[1].cells[at(2, 1)] = { part: "brand", d: 2 };
   game.defs[1].version++;
   assert.match(game.companyName(), /^Designer Protein/);
+});
+
+test("the weather has to be shot down before it can be bitten", () => {
+  const game = driving(3);
+  reach(game, "finale");
+  const storm = game.creatures.find(({ kind }) => kind.boss);
+  run(game, 2);
+  assert.ok(isTarget(game, storm) && !canSwallow(game, storm));
+  game.damage(storm, 1e6);
+  assert.ok(!isTarget(game, storm) && canSwallow(game, storm));
+  assert.equal(storm.left, undefined, "shooting it isn't eating it");
+});
+
+test("a copy dropped on any line keeps that line firing", () => {
+  const tried = { places: 0, silent: 0 };
+  for (let seed = 1; seed <= 6; seed++) {
+    const game = driving(seed);
+    reach(game, "county");
+    game.pool["sub:1"] = 1;
+    game.openFactory("sub:1");
+    const { builder } = game;
+    const before = JSON.stringify(builder.def.cells);
+    builder.def.cells.forEach((cell, i) => {
+      if (cell?.part !== "belt") return;
+      builder.setCursor(i % 5, Math.floor(i / 5));
+      const cells = JSON.parse(before);
+      cells[i] = builder.shaped("sub:1");
+      const { sides } = survey({ ...game.defs, 2: { ...builder.def, cells } }, "2", 12);
+      tried.places++;
+      if (!sides.some((side) => side?.length)) tried.silent++;
+    });
+  }
+  assert.ok(tried.silent <= tried.places * 0.05, JSON.stringify(tried));
 });

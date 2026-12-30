@@ -4,8 +4,9 @@ Newest first. Log choices that shape the game or would be awkward to undo, not e
 
 ## 2026-12-30: What the first critic and playtest changed
 
-- The Shareholder Chute takes every second thing and passes the rest on, and takes everything when the line is stuck. As a dead end it cost a whole weapon line: 35% wins when always taken, 61% when never. Rejected: paying more, which leaves the trap in place.
-- The last storm runs, stays within reach, keeps throwing lightning and takes five bites. It used to be one bite, either at once or after a long search.
+- The Shareholder Chute lets a moving line through and pays out only what gets stuck. As a dead end it cost a whole weapon line: 35% wins when always taken, 61% when never. Rejected: paying more, which leaves the trap in place, and taking a share of the line, which still lost.
+- The last storm circles within range, has to be shot down before each of five bites, and rains itself out slowly if you can't. It used to be one bite, either at once or after a long search, with the factory silent.
+- A subsidiary turns to face whatever feeds it, and sends crates round to a side with a belt when one of its own sides leads nowhere. Before, dropping a franchise on a line usually silenced it.
 - A factory only fits inside a bigger size class. Inside itself it never ends.
 - A company is named after the most valuable thing it makes when it's folded, not the thing it has fired most.
 - Waste tumbles over the side where you can see it. Before, the closing report was the first you heard of it.

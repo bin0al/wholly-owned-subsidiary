@@ -3,7 +3,7 @@
 import { LAYERS, CORES } from "../data/parts.js";
 import { SHOT, TICK } from "../data/tuning.js";
 import { hitDamage } from "./product.js";
-import { near, isEdible } from "./creatures.js";
+import { near, isEdible, isTarget } from "./creatures.js";
 
 const MOST = 420;
 const wide = (mass) => mass ** 0.3; // effects grow with what's inside, but gently
@@ -61,7 +61,7 @@ function strike(game, shot) {
     if (Math.hypot(creature.x - shot.x, creature.y - shot.y) < creature.r + size) return creature;
   }
   const storm = game.creatures.find((creature) => creature.kind.boss);
-  if (storm && storm.id !== shot.skip && storm.state !== "retreat" && !isEdible(game, storm) && Math.hypot(storm.x - shot.x, storm.y - shot.y) < storm.r * 0.6) return storm;
+  if (storm && storm.id !== shot.skip && isTarget(game, storm) && Math.hypot(storm.x - shot.x, storm.y - shot.y) < storm.r * 0.6) return storm;
   return null;
 }
 
@@ -96,7 +96,7 @@ function open(game, shot, target) {
       const dx = creature.x - x;
       const dy = creature.y - y;
       const far = Math.hypot(dx, dy) || 0.01;
-      if (isEdible(game, creature) || far > radius * size + creature.r) continue;
+      if (!isTarget(game, creature) || far > radius * size + creature.r) continue;
       shove(creature, dx / far, dy / far, push);
       game.damage(creature, damage * product.mass * shot.power);
     }
@@ -132,7 +132,7 @@ export function nearest(game, x, y, range, skip = 0) {
   let best = null;
   let bestFar = range;
   for (const creature of near(game, x, y, range)) {
-    if (creature.id === skip || isEdible(game, creature) || creature.state === "retreat") continue;
+    if (creature.id === skip || !isTarget(game, creature)) continue;
     const far = Math.hypot(creature.x - x, creature.y - y) + (creature.kind.boss ? 6 : 0);
     if (far < bestFar) [best, bestFar] = [creature, far];
   }
