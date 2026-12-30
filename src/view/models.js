@@ -181,8 +181,20 @@ export const parts = {
   layer: () => shape([piece(box(1, 1, 1), 0xffffff, { at: [0, 0.5, 0], accent: A })]),
   carton: () => shape([piece(box(1, 0.26, 1), carton, { at: [0, 0.13, 0] }), piece(box(0.84, 0.02, 0.84), boardDark, { at: [0, 0.265, 0] }), piece(box(1.01, 0.27, 0.14), 0xe3c793, { at: [0, 0.13, 0] })]),
   cursor: () => shape([-1, 1].flatMap((sx) => [-1, 1].flatMap((sz) => [piece(box(0.34, 0.09, 0.09), black, { at: [sx * 0.37, 0, sz * 0.5], accent: A }), piece(box(0.09, 0.09, 0.34), black, { at: [sx * 0.5, 0, sz * 0.37], accent: A })]))),
-  tag: () => shape([piece(box(0.05, 0.62, 0.42), 0xffffff, { at: [0, 0.4, 0] }), piece(cone(0.21, 0.2, 4), 0xffffff, { at: [0, 0.8, 0] }), ...[-0.12, -0.05, 0.03, 0.1].map((z, i) => piece(box(0.07, 0.36, i % 2 ? 0.025 : 0.05), black, { at: [0, 0.34, z] }))]),
+  tag: priceTag,
 };
+
+// A swing tag that leans back to face the camera, or from up there it's a white blob.
+function priceTag() {
+  const lean = 0.98;
+  const on = (up, out, across) => ({ at: [Math.cos(lean) * out - Math.sin(lean) * up, 0.4 + Math.cos(lean) * up + Math.sin(lean) * out, across], turn: [0, 0, lean] });
+  return shape([
+    piece(box(0.05, 0.62, 0.66), 0xffffff, on(0, 0, 0)),
+    piece(tube(0.13, 0.33, 0.24, 4), 0xffffff, { ...on(0.43, 0, 0), size: [0.08, 1, 1] }),
+    piece(box(0.03, 0.1, 0.1), black, on(0.38, 0.035, 0)),
+    ...[[-0.2, 0.09], [-0.07, 0.04], [0.04, 0.09], [0.19, 0.06]].map(([across, wide]) => piece(box(0.03, 0.4, wide), black, on(-0.02, 0.035, across))),
+  ]);
+}
 
 export const effects = {
   bit: () => shape([piece(box(1, 1, 1), 0xffffff, { accent: A })]),

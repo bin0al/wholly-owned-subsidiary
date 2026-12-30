@@ -61,8 +61,14 @@ export class Input {
     this.use("keys");
     this.mouse.x = event.clientX;
     this.mouse.y = event.clientY;
+    this.pointing = true;
+    this.aim();
+  }
+
+  // Puts the cursor under the pointer.
+  aim() {
     if (this.game.mode !== "build") return;
-    const cell = this.view.cellAt(event.clientX, event.clientY);
+    const cell = this.view.cellAt(this.mouse.x, this.mouse.y);
     this.overGrid = Boolean(cell?.inside);
     if (!cell) return;
     const { builder } = this.game;
@@ -76,6 +82,7 @@ export class Input {
   }
 
   press(action) {
+    if (REPEATS.includes(action)) this.pointing = false;
     this.down.set(action, 0);
     this.game.press(action);
   }
@@ -105,6 +112,8 @@ export class Input {
       const spot = this.view.groundAt(mouse.x, mouse.y);
       if (spot) game.steer(...unit(spot.x - game.player.x, spot.y - game.player.y));
     }
+    // The desk may still be sliding into view under a mouse that isn't moving.
+    if (game.mode === "build" && this.pointing && this.view.settling && !game.builder.drag) this.aim();
     if (game.mode !== "build" && game.mode !== "pick") return;
     for (const action of REPEATS) {
       if (!this.down.has(action)) continue;

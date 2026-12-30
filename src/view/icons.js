@@ -177,7 +177,7 @@ export function example(hand) {
   const part = hand.split(":")[0];
   const [F, P, S] = ["F", "P", "S"].map(raw);
   if (LAYERS[part]) return [[P], [wrap(part, P)]];
-  if (part === "bundle") return [[F, P, S], [crate([F, P, S])]];
+  if (part === "bundle") return [[F, F, P], [crate([F, F, P])]];
   if (part === "sub") return [[crate([P, P, F, S])], null];
   return [[wrap("fry", P)], null];
 }

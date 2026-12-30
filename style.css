@@ -3,6 +3,7 @@
   --ink: #1c1a1f;
   --faint: #6d6672;
   --hull: #2b49d6;
+  --danger: #e5352b;
   --rule: 2px solid var(--ink);
   --heavy: "Arial Black", "Helvetica Neue", Arial, sans-serif;
   --plain: "Helvetica Neue", Helvetica, Arial, sans-serif;
@@ -28,7 +29,16 @@ kbd { display: inline-block; font: 800 0.8rem var(--plain); border: var(--rule);
 .row i { height: 0.75rem; border: 1px solid; }
 .row u { display: block; height: 100%; background: var(--ink); }
 .row.hull u { background: var(--hull); }
-.row b:last-child { text-align: right; }
+.row b:last-of-type { text-align: right; }
+.row.hull { position: relative; }
+.row.hull.low u { background: var(--danger); }
+.row.hull.low b { color: var(--danger); }
+.claim { position: absolute; left: calc(100% + 1.1rem); white-space: nowrap; background: var(--danger); color: #fff; font-weight: 800; padding: 0.2rem 0.55rem; }
+
+/* The whole screen says so when you're hit, and keeps saying so when you're nearly gone. */
+.alarm { position: absolute; inset: 0; border: 0.7rem solid var(--danger); }
+.alarm.low { animation: alarm 0.7s steps(2, jump-none) infinite; }
+@keyframes alarm { from { opacity: 1; } to { opacity: 0.25; } }
 .order { padding: 0.35rem 0; border-bottom: 1px solid; }
 .hint { padding-top: 0.45rem; font-size: 0.85rem; }
 .hint kbd + kbd, .hint kbd:nth-of-type(2) { margin-left: 0.9rem; }
@@ -62,6 +72,7 @@ kbd { display: inline-block; font: 800 0.8rem var(--plain); border: var(--rule);
 .desk header p { font-size: 0.9rem; font-weight: 700; }
 .desk h2 { font-size: 1.75rem; }
 .desk h4 { border-bottom: 1px solid; padding-bottom: 0.25rem; margin-bottom: 0.25rem; }
+.desk h4.two { display: flex; justify-content: space-between; }
 .desk .copies { color: var(--faint); font-weight: 400; padding-top: 0.3rem; }
 .part { width: 100%; display: grid; grid-template-columns: 2.4rem 1fr 2rem; align-items: center; padding: 0.16rem 0.4rem; }
 .part .icon { width: 1.7rem; height: 1.7rem; }
@@ -76,6 +87,7 @@ kbd { display: inline-block; font: 800 0.8rem var(--plain); border: var(--rule);
 .out b:last-child { text-align: right; }
 .desks { font-size: 0.9rem; padding-top: 0.35rem; }
 .desk footer { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem 0.8rem; font-size: 0.9rem; border-top: 1px solid; padding-top: 0.7rem; }
+.desk footer .again { grid-column: 1 / -1; }
 .desk footer .go { grid-column: 1 / -1; background: var(--ink); color: var(--paper); padding: 0.6rem 0.8rem; }
 
 /* Fold, pause and closing reports */

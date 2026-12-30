@@ -55,6 +55,7 @@ export class Land {
 
   use(ground) {
     this.ground = ground;
+    this.flat = new Map(); // shrubs under the wheels, and how squashed each one is
     const n = ground.size;
     this.pixels = new Uint8Array(n * n);
     for (let i = 0; i < n * n; i++) this.pixels[i] = ground.cells[i] ? 255 : 0;
@@ -73,7 +74,18 @@ export class Land {
     ground.dirty.length = 0;
   }
 
-  draw(cx, cy, reachX, reachY) {
+  // Too tough to cut means driven over: flat under the hull, and up again behind it.
+  squash(index, x, y, { player, half }) {
+    const ahead = (x - player.x) * Math.cos(player.a) + (y - player.y) * Math.sin(player.a);
+    const side = (y - player.y) * Math.cos(player.a) - (x - player.x) * Math.sin(player.a);
+    const was = this.flat.get(index) || 0;
+    const now = ahead > -half - 0.3 && ahead < half * 1.75 && Math.abs(side) < half * 1.35 ? Math.min(1, was + 0.34) : was * 0.86;
+    if (now > 0.02) this.flat.set(index, now);
+    else if (was) this.flat.delete(index);
+    return now > 0.02 ? now : 0;
+  }
+
+  draw(cx, cy, reachX, reachY, game) {
     const { ground } = this;
     if (ground.dirty.length) {
       for (const index of ground.dirty) this.pixels[index] = ground.cells[index] ? 255 : 0;
@@ -99,8 +111,11 @@ export class Land {
           this.flowers.add(pose(px, 0, py, u * 6, size * 1.25 * small));
           if (v < 0.4) this.tufts.add(pose(x + v, 0, y + u, v * 40, size * small), leafC);
         } else if (type === BUSH) {
-          if (ground.tier === 1) this.bushes.add(pose(px, 0, py, u * 6, size * 1.05), v < 0.5 ? INK.lushDark : leafA);
-          else this.trees.add(pose(px, 0, py, u * 6, size * 1.0), v < 0.5 ? INK.lushDark : 0x2c7a52);
+          const flat = this.squash(y * n + x, px, py, game);
+          const wide = size * (1 + flat * 0.3);
+          const tall = size * (1 - flat * 0.9);
+          if (ground.tier === 1) this.bushes.add(pose(px, 0, py, u * 6, wide * 1.05, tall * 1.05, wide * 1.05), v < 0.5 ? INK.lushDark : leafA);
+          else this.trees.add(pose(px, 0, py, u * 6, wide, tall, wide), v < 0.5 ? INK.lushDark : 0x2c7a52);
         } else if (type === FENCE) {
           const along = ground.get(x - 1, y) === FENCE || ground.get(x + 1, y) === FENCE;
           this.fences.add(pose(x + 0.5, 0, y + 0.5, along ? 0 : Math.PI / 2, 1, ground.tier > 1 ? 0.35 : 1, 1));

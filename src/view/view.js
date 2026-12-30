@@ -49,6 +49,8 @@ export class View {
     this.bits = []; // loose scraps
     this.rings = [];
     this.samples = []; // what a trial run would have fired
+    this.trash = []; // swallowed, and nowhere to put it
+    this.settling = false;
     this.recoil = new Map();
     this.roll = 0;
     this.time = 0;
@@ -165,30 +167,20 @@ export class View {
         this.follow.x = player.x;
         this.follow.y = player.y;
         this.eye.set(player.x + old.x / FOLD_SCALE, old.y / FOLD_SCALE, player.y + old.z / FOLD_SCALE);
-        this.bits.length = this.rings.length = 0;
+        this.bits.length = this.rings.length = this.trash.length = 0;
       } else this.snap();
     }
     this.roll += game.player.v / 60;
     for (const event of events) this.react(event);
     const { eye, gaze } = this.wish();
-    const pace = game.mode === "folding" ? 0.022 : game.mode === "build" ? 0.13 : 0.11;
+    const pace = game.mode === "folding" ? 0.022 : game.mode === "build" ? 0.2 : 0.11;
     this.eye.lerp(eye, pace);
     this.gaze.slerp(gaze, pace);
+    this.settling = this.eye.distanceTo(eye) > eye.y * 0.004;
     this.shake *= 0.86;
-    for (const bit of this.bits) {
-      bit.t -= 1 / 60;
-      bit.x += bit.vx / 60;
-      bit.y += bit.vy / 60;
-      bit.h += bit.vh / 60;
-      bit.vh -= (bit.g ?? 16) / 60;
-      if (bit.h < 0.05 && bit.vh < 0 && (bit.g ?? 16) > 0) {
-        bit.h = 0.05;
-        bit.vh *= -0.3;
-        bit.vx *= 0.7;
-        bit.vy *= 0.7;
-      }
-      bit.spin += bit.turn;
-    }
+    this.bits.forEach(fall);
+    if (game.mode === "drive") this.trash.forEach(fall);
+    this.trash = this.trash.filter((junk) => junk.t > 0);
     this.bits = this.bits.filter((bit) => bit.t > 0);
     for (const ring of this.rings) ring.t -= 1 / 60;
     this.rings = this.rings.filter((ring) => ring.t > 0);
@@ -212,6 +204,32 @@ export class View {
       const t = 0.35 + this.chance() * 0.45;
       this.bits.push({ x, y, h, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, vh: 2 + this.chance() * force, t, whole: t, size: size * (0.6 + this.chance() * 0.8), ink: Array.isArray(ink) ? ink[i % ink.length] : ink, spin: angle, turn: this.chance() * 0.3 });
     }
+  }
+
+  // Goods with no room on the line go over the side, beside the chute they came in by.
+  dump(product) {
+    if (this.trash.length > 70) this.trash.shift();
+    const { player, half } = this.game;
+    const lane = CORES[product.kind].chute - 2 || (this.chance() < 0.5 ? -1 : 1);
+    const side = Math.sign(lane);
+    const cos = Math.cos(player.a);
+    const sin = Math.sin(player.a);
+    const ahead = 0.9 * half;
+    const out = side * half * 0.8;
+    const push = side * (2 + this.chance() * 2);
+    const back = -1 - this.chance() * 2;
+    this.trash.push({
+      product,
+      x: player.x + cos * ahead - sin * out,
+      y: player.y + sin * ahead + cos * out,
+      h: TRAY * half + 0.2,
+      vx: cos * back - sin * push,
+      vy: sin * back + cos * push,
+      vh: 4 + this.chance() * 2,
+      t: 5,
+      spin: this.chance() * 6,
+      turn: 0.12,
+    });
   }
 
   ring(x, y, r, ink, t = 0.3) {
@@ -257,6 +275,20 @@ export class View {
         else if (event.hit) this.burst(event.x, event.y, 0.5, CORES[event.kind].ink, 3, 3, 0.11);
         break;
       }
+      case "spill":
+        this.dump(event.product);
+        break;
+      case "gather": {
+        const { x, y, a } = game.player;
+        const out = game.half + 0.5;
+        this.ring(x + Math.cos(a) * out, y + Math.sin(a) * out, 1.1, CORES[event.kind].ink, 0.2);
+        this.burst(x + Math.cos(a) * out, y + Math.sin(a) * out, 0.6, CORES[event.kind].ink, 3, 2, 0.13);
+        break;
+      }
+      case "mend":
+      case "dividend":
+        this.burst(game.player.x, game.player.y, TRAY * game.half + 0.4, event.type === "mend" ? [INK.hull, INK.paper] : [INK.black, INK.paper], 4, 1.6, 0.13);
+        break;
       case "hurt":
         this.shake = Math.min(0.9, this.shake + event.amount * 0.04);
         this.burst(game.player.x, game.player.y, 1, [INK.hull, INK.danger], 7, 5, 0.16);
@@ -277,25 +309,31 @@ export class View {
     }
   }
 
+  aim() {
+    const { camera } = this;
+    camera.position.copy(this.eye);
+    camera.quaternion.copy(this.gaze);
+    camera.near = this.game.mode === "build" ? 0.05 : 1;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+  }
+
   draw() {
     const { game, camera } = this;
     const { player } = game;
-    camera.position.copy(this.eye);
+    this.aim();
     if (this.shake > 0.01) {
       camera.position.x += Math.sin(this.time * 71) * this.shake * 0.35;
       camera.position.y += Math.sin(this.time * 93) * this.shake * 0.35;
     }
-    camera.quaternion.copy(this.gaze);
     const close = game.mode === "build";
-    camera.near = close ? 0.05 : 1;
-    camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     this.sun.target.position.set(player.x, 0, player.y);
     this.sun.position.set(player.x - 14, 32, player.y - 13);
     outline.width.value = close ? 0.0026 : 0.0017;
 
     const seen = this.eye.y * 0.36 + 4;
-    this.land.draw(this.follow.x, this.follow.y - 1, seen * Math.max(1, camera.aspect) + 1, seen + 3);
+    this.land.draw(this.follow.x, this.follow.y - 1, seen * Math.max(1, camera.aspect) + 1, seen + 3, game);
     if (game.mode === "folding") this.drawFold();
     else this.drawHull();
     if (close) this.drawEditor();
@@ -438,6 +476,7 @@ export class View {
         const height = edible ? 2.2 : 6.2;
         this.creatures.storm.add(pose(x, height + Math.sin(this.time) * 0.3, y, Math.sin(this.time * 0.2) * 0.4, r, r * (creature.state === "retreat" ? 0.6 : 1), r), accent, tint, strength);
         if (edible) this.factory.swarms.tag.add(pose(x, height + r * 0.75, y, Math.PI / 2, 3));
+        else this.drawHealth(creature, height + r);
         continue;
       }
       const crouch = creature.state === "walk" && kind.ai === "hop" && creature.t < 0.25 ? 0.75 : 1;
@@ -445,7 +484,17 @@ export class View {
       this.creatures[looks].add(pose(x, lift + bob * r, y, creature.a + wind + (still ? 0 : Math.sin(pace) * 0.07), r, r * crouch * (1 + bob * 0.4), r), accent, tint, strength);
       if (still) this.effects.ice.add(pose(x, 0, y, creature.id, r * 1.05), LAYERS.ice.ink, null);
       if (canSwallow(game, creature) && !(kind.home < game.tier && r < 0.3)) this.factory.swarms.tag.add(pose(x, lift + r * (looks === "goose" ? 2.9 : 1.9) + 0.15 + bob * 0.4, y, Math.PI / 2, 0.75 + r * 0.35));
+      else if (!edible) this.drawHealth(creature, lift + r * (looks === "goose" ? 2.9 : 1.9) + 0.35);
     }
+  }
+
+  // Only for things you've hurt and can't eat yet.
+  drawHealth({ hp, kind, x, y, r }, height) {
+    if (hp >= kind.hp) return;
+    const wide = 0.5 + r * 0.9;
+    const left = Math.max(0, hp / kind.hp) * wide;
+    this.effects.bit.add(pose(x, height, y, 0, wide + 0.12, 0.05, 0.24), INK.black);
+    this.effects.bit.add(pose(x - (wide - left) / 2, height + 0.06, y, 0, left, 0.05, 0.11), INK.paper);
   }
 
   drawLoose() {
@@ -456,6 +505,7 @@ export class View {
       if (good.t < 5 && Math.sin(good.t * 14) > 0.3) continue;
       this.factory.drawProduct(good.product, world, good.x, 0.06 + hop, good.y, this.time + good.id, good.crumb ? 0.22 : good.product.type === "crate" ? 0.72 : 0.5, 0);
     }
+    for (const junk of this.trash) this.factory.drawProduct(junk.product, world, junk.x, junk.h, junk.y, junk.spin, 0.42 * Math.min(1, junk.t * 1.5), 0);
     for (const shot of game.shots) {
       const small = shot.product.type === "crate" || shot.product.mass > 3 ? 1.02 : 0.68;
       const heading = Math.atan2(shot.dy, shot.dx);
@@ -494,7 +544,7 @@ export class View {
 
   cast(px, py, height) {
     const point = new THREE.Vector2((px / innerWidth) * 2 - 1, 1 - (py / innerHeight) * 2);
-    this.camera.updateMatrixWorld();
+    this.aim(); // the last frame drawn may be out of date
     this.pointer.setFromCamera(point, this.camera);
     return this.pointer.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -height), new THREE.Vector3());
   }
@@ -514,6 +564,23 @@ export class View {
     const y = Math.round(2 - hit.x);
     return { x, y, inside: x >= 0 && y >= 0 && x < GRID && y < GRID };
   }
+}
+
+function fall(bit) {
+  const pull = bit.g ?? 16;
+  bit.t -= 1 / 60;
+  bit.x += bit.vx / 60;
+  bit.y += bit.vy / 60;
+  bit.h += bit.vh / 60;
+  bit.vh -= pull / 60;
+  if (bit.h < 0.05 && bit.vh < 0 && pull > 0) {
+    bit.h = 0.05;
+    bit.vh *= -0.3;
+    bit.vx *= 0.7;
+    bit.vy *= 0.7;
+    bit.turn *= 0.7;
+  }
+  bit.spin += bit.turn;
 }
 
 export { CREATURES };

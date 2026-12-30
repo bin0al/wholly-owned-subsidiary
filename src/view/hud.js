@@ -1,5 +1,5 @@
 // The paperwork: every bit of text on screen. Rewritten only when it changes.
-import { GROUND, LEVELS, FOLD_TICKS } from "../data/tuning.js";
+import { GROUND, HULL, LEVELS, FOLD_TICKS } from "../data/tuning.js";
 import { PARTS } from "../data/parts.js";
 import { describe } from "../sim/product.js";
 import { partIcon, productIcon, example } from "./icons.js";
@@ -28,7 +28,8 @@ export class Hud {
     this.sound = sound;
     this.device = "keys";
     this.root = document.querySelector("#hud");
-    this.root.innerHTML = `<div class="label"></div><div class="screen"></div>`;
+    this.root.innerHTML = `<div class="alarm"></div><div class="label"></div><div class="screen"></div>`;
+    this.alarm = this.root.querySelector(".alarm");
     this.label = this.root.querySelector(".label");
     this.screen = this.root.querySelector(".screen");
     this.written = new Map();
@@ -54,7 +55,14 @@ export class Hud {
     else if (act === "menu") (game.menu = Number(value)), game.press("place");
   }
 
-  advance() {}
+  advance(events) {
+    if (this.claim && --this.claim.t <= 0) this.claim = null;
+    for (const { type, by, amount } of events) {
+      if (type !== "hurt") continue;
+      const same = this.claim?.by === by;
+      this.claim = { by, amount: amount + (same ? this.claim.amount : 0), t: 90 };
+    }
+  }
 
   write(element, html) {
     if (this.written.get(element) === html) return;
@@ -71,6 +79,9 @@ export class Hud {
     this.root.dataset.mode = game.mode;
     const showLabel = ["drive", "pick", "paused"].includes(game.mode);
     this.label.hidden = !showLabel;
+    const low = game.hp < HULL.hp * 0.35;
+    this.alarm.hidden = game.mode !== "drive" || !(low || this.claim?.t > 78);
+    this.alarm.classList.toggle("low", low);
     if (showLabel) this.write(this.label, this.facts());
     const screens = { title: this.title, pick: this.pick, build: this.build, paused: this.paused, folding: this.folding, dead: this.report, won: this.report };
     this.write(this.screen, screens[game.mode]?.call(this) || "");
@@ -85,8 +96,8 @@ export class Hud {
     return `
       <h2>Harvest Facts</h2>
       <p class="serving"><span>${HULLS[game.tier]}</span><span>Level ${game.level} of ${LEVELS}</span></p>
-      <div class="row hull"><b>Hull</b><i><u style="width:${hull}%"></u></i><b>${hull}%</b></div>
-      <div class="row"><b>Growth</b><i><u style="width:${growth}%"></u></i><b>${last ? "Full" : `${growth}%`}</b></div>
+      <div class="row hull ${hull < 35 ? "low" : ""}"><b>Hull</b><i><u style="width:${hull}%"></u></i><b>${hull}%</b>${this.claim ? `<span class="claim">${this.claim.by} −${Math.round(this.claim.amount)}%</span>` : ""}</div>
+      <div class="row"><b>${game.level === LEVELS && !last ? "Merger" : "Growth"}</b><i><u style="width:${growth}%"></u></i><b>${last ? "Full" : `${growth}%`}</b></div>
       ${last ? `<p class="order">Final item: <b>the weather</b></p>` : ""}
       <p class="hint">${this.key("factory")} Factory ${this.device === "keys" ? "<kbd>M</kbd> Sound" : ""}</p>`;
   }
@@ -134,15 +145,18 @@ export class Hud {
       const rate = sides[side].reduce((sum, { rate }) => sum + rate, 0);
       return `<div class="out"><b>${name}</b><span class="goods">${goods.map(({ product }) => productIcon(product)).join("")}</span><span class="what${goods.length ? "" : " none"}">${goods.length ? describe(goods[0].product) : "Nothing"}</span><b>${goods.length ? `${Math.round(rate * 60)}/min` : ""}</b></div>`;
     });
-    const desks = [builder.report.repair && "Mends hull", builder.report.dividend && "Pays growth"].filter(Boolean);
+    const { repair, dividend } = builder.report;
+    const game = this.game;
+    const each = (kind, rate, whole) => (top && whole < Infinity ? `, up to ${Math.max(1, Math.round((game.worth(kind, rate * 60) / whole) * 100))}% a minute` : "");
+    const desks = [repair && `Mends hull${each("repair", repair, HULL.hp)}`, dividend && `Pays growth${each("dividend", dividend, game.need)}`].filter(Boolean);
     const inside = top ? "" : `<p class="copies">Every copy of this factory changes with it.</p>`;
     return `<div class="desk">
       <header><p>${top ? "Factory floor" : "Inside a subsidiary"}</p><h2>${def.name}</h2>${inside}</header>
       <section><h4>Parts</h4>${rows.join("")}</section>
       <section class="about"><h4>${PARTS[about].name}</h4><p>${PARTS[about].does}</p>${under?.part === "sub" ? `<p>${this.key("place")} looks inside.</p>` : ""}</section>
-      <section><h4>${top ? "Fired from the hull" : "Leaves this factory"}</h4>${out.join("")}${desks.length ? `<p class="desks">${desks.join(". ")}.</p>` : ""}</section>
+      <section><h4 class="two"><span>${top ? "Fired from the hull" : "Leaves this factory"}</span><span>At most</span></h4>${out.join("")}${desks.map((line) => `<p class="desks">${line}</p>`).join("")}</section>
       <footer>
-        <p>${this.key("place")} place or drag</p><p>${this.key("remove")} lift out</p><p>${this.key("rotate")} turn</p><p>${this.key("cycle")} change part</p>
+        <p>${this.key("place")} place or drag</p><p>${this.key("remove")} lift out</p><p>${this.key("rotate")} turn</p><p>${this.key("cycle")} change part</p>${top && game.returnable ? `<p class="again">${this.key("back")} back to the offers</p>` : ""}
         <button class="go" data-do="press" data-value="${top ? "factory" : "back"}">${this.key(top ? "factory" : "back")} ${top ? "Back to work" : "Back out"}</button>
       </footer></div>`;
   }

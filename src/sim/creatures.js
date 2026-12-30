@@ -104,7 +104,7 @@ function flee(game, creature, dx, dy, far, pace) {
   creature.lift = Math.max(0, creature.lift - 0.05);
   const scare = 6 + game.scale * 2;
   if (far > scare) return AI.wander(game, creature, dx, dy, far, pace);
-  const speed = Math.min(creature.kind.speed / creature.shrink, HULL.speed * 0.72);
+  const speed = Math.min(creature.kind.speed / creature.shrink, HULL.speed * HULL.flee);
   const side = Math.sin(game.tick * 0.05 + creature.id) * 0.7;
   walk(creature, -dx + dy * side, -dy - dx * side, speed * pace);
 }

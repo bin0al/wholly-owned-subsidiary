@@ -41,6 +41,8 @@ export class Game {
     this.spawnClock = {};
     this.meal = { F: 0, P: 0, S: 0 };
     this.docks = {};
+    this.mercy = 0;
+    this.offer = null;
     this.hash = new Map();
     this.cards = [];
     this.menu = 0;
@@ -64,14 +66,17 @@ export class Game {
     this.env = {
       dock: (side, lane, product) => this.fire(side, lane, product),
       sink: (kind, product) => this.cashIn(kind, product),
-      spill: (product) => (this.stats.spilledMass += product.mass),
+      spill: (product) => {
+        this.stats.spilledMass += product.mass;
+        this.emit("spill", { product });
+      },
     };
   }
 
   emit(type, data = {}) {
     const event = { type, tick: this.tick, ...data };
     this.events.push(event);
-    if (["open", "fire", "mow", "swallow", "trial"].includes(type)) return;
+    if (["open", "fire", "mow", "swallow", "trial", "spill", "gather", "mend", "dividend"].includes(type)) return;
     this.log.push(event);
     if (this.log.length > 30) this.log.shift();
   }
@@ -119,7 +124,7 @@ export class Game {
     if (this.mode === "pick") {
       if (action === "left") this.menu = (this.menu + this.cards.length - 1) % this.cards.length;
       else if (action === "right") this.menu = (this.menu + 1) % this.cards.length;
-      else if (action === "place" && this.modeTicks > 12) this.choose(this.menu);
+      else if (action === "place") this.choose(this.menu);
       return;
     }
     if (this.mode === "paused") {
@@ -140,7 +145,7 @@ export class Game {
       else if (action === "rotate") builder.rotate();
       else if (action === "next") builder.cycle(1);
       else if (action === "prev") builder.cycle(-1);
-      else if (action === "back") builder.leave() || this.resume();
+      else if (action === "back") builder.leave() || this.decline() || this.resume();
       else if (action === "factory") this.resume();
     }
   }
@@ -151,6 +156,21 @@ export class Game {
   }
 
   // Factory and cards
+
+  // A machine you haven't put down yet can go back for another look at the offers.
+  get returnable() {
+    return this.mode === "build" && this.pool[this.offer] > 0;
+  }
+
+  decline() {
+    if (!this.returnable) return false;
+    this.pool[this.offer]--;
+    this.stats.picks.pop();
+    this.setMode("pick");
+    this.menu = this.cards.indexOf(this.offer);
+    this.offer = null;
+    return true;
+  }
 
   openFactory(hand = "belt") {
     this.setMode("build");
@@ -173,6 +193,7 @@ export class Game {
 
   resume() {
     this.builder.drag = null;
+    this.offer = null;
     this.setMode("drive");
   }
 
@@ -197,6 +218,7 @@ export class Game {
     this.pool[part] = (this.pool[part] || 0) + 1;
     this.stats.picks.push(part);
     this.emit("chosen", { part });
+    this.offer = part;
     this.openFactory(part);
   }
 
@@ -322,16 +344,21 @@ export class Game {
   }
 
   // Goods made at any depth count in the units of the hull we're driving.
+  worth(kind, price) {
+    const share = price * 4 ** (1 - this.tier);
+    return kind === "repair" ? share * SCORES.heal * (this.tier > 1 ? 1.6 : 1) : share * SCORES.dividend;
+  }
+
   cashIn(kind, product) {
     const value = product.price;
     if (kind === "repair") {
       if (this.hp >= HULL.hp) return false;
-      const mended = Math.min(HULL.hp - this.hp, value * SCORES.heal * 4 ** (1 - this.tier) * (this.tier > 1 ? 1.6 : 1));
+      const mended = Math.min(HULL.hp - this.hp, this.worth(kind, value));
       this.hp += mended;
       this.emit("mend", { amount: mended });
       return true;
     }
-    this.grow(value * SCORES.dividend * 4 ** (1 - this.tier));
+    this.grow(this.worth(kind, value));
     this.emit("dividend", { amount: value });
     return true;
   }
@@ -402,7 +429,8 @@ export class Game {
   }
 
   hurt(amount, by) {
-    if (this.mode !== "drive") return;
+    if (this.mode !== "drive" || this.tick < this.mercy) return;
+    this.mercy = this.tick + HULL.mercy;
     this.hp -= amount;
     this.stats.hurt[by] = Math.round((this.stats.hurt[by] || 0) + amount);
     this.emit("hurt", { amount, by });
@@ -503,6 +531,7 @@ export class Game {
       const far = Math.hypot(dx, dy);
       if (far < reach) {
         good.t = 0;
+        this.emit("gather", { kind: good.product.kind });
         if (good.crumb) this.swallow(good.product.kind, 0.25);
         else this.stomach(good.product, good.growth);
       } else if (far < reach + 2.4) {

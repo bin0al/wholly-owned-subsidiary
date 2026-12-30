@@ -139,6 +139,15 @@ export class Sound {
         this.streak = now - (this.last.eat ?? 0) < 0.8 ? Math.min(9, this.streak + 1) : 0;
         if (this.ready("eat", 0.05)) this.beep(note(84 + [0, 2, 4, 7, 9, 12, 14, 16, 19, 21][this.streak]), 0.07, { type: "square", gain: 0.05 });
         break;
+      case "gather":
+        if (this.ready("gather", 0.05)) this.beep(note(79), 0.06, { gain: 0.06, to: note(86) });
+        break;
+      case "mend":
+        if (this.ready("mend", 0.12)) this.beep(520, 0.08, { type: "square", gain: 0.02, to: 780 });
+        break;
+      case "dividend":
+        if (this.ready("dividend", 0.12)) this.beep(1960, 0.05, { gain: 0.03 }), this.beep(2620, 0.14, { gain: 0.03, at: now + 0.05 });
+        break;
       case "kill":
         if (this.ready("kill", 0.05)) this.beep(260, 0.12, { type: "triangle", gain: 0.12, to: 60 });
         break;

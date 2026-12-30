@@ -210,3 +210,33 @@ test("every wave names a creature, and every layer does something on opening", (
   for (const levels of Object.values(WAVES)) for (const wave of Object.values(levels)) for (const [name] of wave) assert.ok(CREATURES[name], name);
   for (const [op, layer] of Object.entries(LAYERS)) assert.ok(layer.open && layer.machine && layer.does, op);
 });
+
+test("a machine you haven't placed can be swapped for another offer", () => {
+  const game = new Game(4);
+  game.press("place");
+  game.growth = game.need;
+  game.step();
+  assert.equal(game.mode, "pick");
+  const cards = [...game.cards];
+  game.press("place"); // the very first press counts
+  assert.equal(game.mode, "build");
+  game.press("back");
+  assert.equal(game.mode, "pick");
+  assert.deepEqual(game.cards, cards);
+  assert.ok(!game.pool[cards[0]]);
+  game.press("right");
+  game.press("place");
+  assert.equal(game.pool[cards[1]], 1);
+  assert.deepEqual(game.stats.picks, [cards[1]]);
+  game.press("place"), game.release("place");
+  assert.ok(!game.pool[cards[1]], "it should be on the floor now");
+  game.press("back");
+  assert.equal(game.mode, "drive", "once it's placed, back means back to work");
+});
+
+test("a crowd can't land all its hits at once", () => {
+  const game = new Game(4);
+  game.press("place");
+  for (let i = 0; i < 10; i++) game.hurt(5, "Wasp");
+  assert.equal(game.hp, 95);
+});

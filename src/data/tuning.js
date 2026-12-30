@@ -15,6 +15,8 @@ export const HULL = {
   growth: 0.065, // extra size per level
   mouth: 1.75, // half the mouth's width at level 1
   mouthGrowth: 0.13,
+  mercy: 14, // ticks after a hit when nothing else can land one
+  flee: 0.6, // how fast food runs, against the hull's own speed
   chew: 15, // damage a second to anything in the mouth that won't fit
 };
 
