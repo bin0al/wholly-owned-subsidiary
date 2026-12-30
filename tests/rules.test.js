@@ -358,6 +358,39 @@ test("the first thing out of a crate lands on whatever the crate hit", () => {
   assert.ok(hurtBy(crate([wrap("fizz", raw("F")), raw("P"), raw("P"), raw("P")])) > box + hitDamage(wrap("fizz", raw("F"))), "and does there whatever it does");
 });
 
+test("tapping again after placing a machine leaves it as it is", () => {
+  const game = driving(2);
+  reach(game, "cards");
+  for (const part of ["mail", "unbox", "shop", "fry"]) {
+    game.pool[part] = 1;
+    game.openFactory(part);
+    const { builder } = game;
+    builder.press(), builder.release();
+    const placed = JSON.stringify(builder.def.cells);
+    for (let i = 0; i < 3; i++) builder.press(), builder.release();
+    assert.equal(JSON.stringify(builder.def.cells), placed, part);
+    game.resume();
+  }
+});
+
+test("opening the factory shows what's really in it, and leaves that alone", () => {
+  const game = driving(4);
+  reach(game, "region");
+  for (let i = 0; i < 60 * 12; i++) {
+    game.steer(0, -1);
+    game.step();
+  }
+  if (game.mode !== "drive") game.mode = "drive";
+  const goods = (factory) => factory.cells.map((cell) => cell && [cell.slots.map(({ item, t }) => [item?.id, t]), cell.hold.map(({ id }) => id), cell.nested && goods(cell.nested)]);
+  const real = JSON.stringify(goods(game.factory));
+  assert.ok(real.includes('"['), "there's something in it");
+  game.openFactory();
+  assert.equal(JSON.stringify(goods(game.trial)), real);
+  run(game, 240);
+  assert.equal(JSON.stringify(goods(game.factory)), real);
+  assert.notEqual(JSON.stringify(goods(game.trial)), real);
+});
+
 test("a hull is only mended so fast, whatever goes in", () => {
   const game = driving(2);
   reach(game, "region");

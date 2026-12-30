@@ -38,4 +38,5 @@ Add one line each time something behaves differently than expected: what happene
 - On Windows, a script outside the repository has to import the game by `file:///` address.
 - Outlines are pushed out by a fixed number of pixels on the screen, so anything only a few pixels wide turned solid black. The shader now also limits them to the size of the thing itself.
 - Bots reach a checkpoint with a random factory, and a real run gets there with one that has survived. The last fights are several times deadlier from `play goto` than in whole runs, so tune them on whole runs.
+- Anything new that's drawn in the world has to answer to `view.room(x, y)`, or it can end up between the player and the factory.
 - To tune one machine, have bots always take it and count how many get through one class. That takes 15 seconds for 500 runs, and shows a difference that whole runs need ten minutes for.

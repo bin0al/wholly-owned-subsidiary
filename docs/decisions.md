@@ -13,7 +13,10 @@ Newest first. Log choices that shape the game or would be awkward to undo, not e
 - The storm drops more bolts with every bite taken out of it, some of them beside you. Driving straight at it without dodging is meant to lose more often than not. The test for that situation now keeps the hull full and only asks whether the guns bring the storm down, because surviving it is a separate question.
 - From the second class on, a new level pays a little under half at first and catches up over 21 seconds. A strong factory used to skip through levels, and the shortest wins took six minutes.
 - Waste leaves in small bin bags, three things to a bag. In its own colours it looked like gunfire.
-- An outline is never thicker than the thing it surrounds, and the subsidiary under the cursor is held up at nearly twice its size. Two factories down used to be a black smudge.
+- An outline is never thicker than the thing it surrounds, and the subsidiary under the cursor is held up at nearly twice its size when only belts are beside it. Two factories down used to be a black smudge.
+- Everything loose over or beside the hull shrinks away while you edit: stalls, shots, goods, fires. A market stall could cover the whole grid, and the game is stopped at the desk, so it never left.
+- A tap on a machine no longer turns it. Turning is R, the wheel or RT, as the panel says. A second tap to be sure used to turn the machine just placed, and could silence every gun.
+- The test run at the desk starts with your real goods in their real places. It used to start empty, which looked as if opening the factory had emptied it.
 
 To undo: each stands alone. The numbers are in `src/data/tuning.js`.
 

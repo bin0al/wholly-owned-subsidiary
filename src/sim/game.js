@@ -196,8 +196,9 @@ export class Game {
       const spot = this.builder.suggest(hand);
       if (spot !== undefined) this.builder.setCursor(spot % GRID, Math.floor(spot / GRID));
     }
-    // A spare copy, fed a steady diet, so you can watch a line work before you rely on it.
-    this.trial = new Factory(this.defs, this.topId);
+    // A spare copy, just as full as the real one and fed a steady diet, so you can watch a line
+    // work before you rely on it.
+    this.trial = this.factory.twin();
     this.trialEnv = {
       dock: (side, lane, product) => (this.emit("trial", { side, lane, product }), true),
       mail: (side, product) => (this.emit("trial", { side: side || 2, lane: this.posted++ % GRID, product, posted: true }), true),

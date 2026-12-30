@@ -9,7 +9,6 @@ import { INK, Swarm, within } from "./ink.js";
 import { parts } from "./models.js";
 
 const QUARTER = Math.PI / 2;
-const HELD = 0.8; // how much bigger a subsidiary is while you look at it
 const BELTS = ["belt", "bendRight", "bendLeft"];
 
 // How far along its way through a cell something is, from side `from` (t = 0) to side `to` (t = 1).
@@ -35,7 +34,7 @@ export class FactoryView {
     }
     this.pixels = 1e4; // how many one unit of world covers on screen
     this.quiet = 0; // how many of the outermost factories are drawn without their goods
-    this.held = new Map(); // subsidiaries being looked at, and how far up each has come
+    this.held = new Map(); // subsidiaries being looked at, and how much bigger each is for it
   }
 
   // `matrix` maps the grid: one unit a cell, centred, front toward +x.
@@ -59,8 +58,8 @@ export class FactoryView {
         // The whole tile hops when a crate ships, belts and all.
         // And the one under the cursor is held up, so you can see what's in it.
         const held = this.held.get(cell.nested) || 0;
-        const size = 1 + held * HELD;
-        const hop = held * 0.45 + (depth < this.quiet ? 0 : Math.sin((cell.worked / 10) * Math.PI) * 0.1); // not while you're standing in it
+        const size = 1 + held;
+        const hop = held * 0.55 + (depth < this.quiet ? 0 : Math.sin((cell.worked / 10) * Math.PI) * 0.1); // not while you're standing in it
         swarms.sub.add(within(matrix, x, hop, z, a, size, size, size, here));
         const inner = pool[depth * 2 + 1];
         within(matrix, x, 0.105 * size + hop, z, a, (0.84 * size) / GRID, (0.84 * size) / GRID, (0.84 * size) / GRID, inner);
@@ -147,10 +146,10 @@ export class FactoryView {
   }
 
   // One subsidiary comes up, and the others go back down.
-  hold(chosen) {
+  hold(chosen, most) {
     if (chosen && !this.held.has(chosen)) this.held.set(chosen, 0);
     for (const [factory, up] of this.held) {
-      const next = up + ((factory === chosen ? 1 : 0) - up) * 0.2;
+      const next = up + ((factory === chosen ? most : 0) - up) * 0.2;
       if (factory !== chosen && next < 0.01) this.held.delete(factory);
       else this.held.set(factory, next);
     }
@@ -159,8 +158,8 @@ export class FactoryView {
   drawCursor(matrix, x, y, lift, ink, under) {
     const middle = (GRID - 1) / 2;
     const held = this.held.get(under) || 0;
-    const size = 1 + held * HELD;
-    this.swarms.cursor.add(within(matrix, middle - y, lift + held * 0.3, x - middle, 0, size, 1, size, pool[9]), ink);
+    const size = 1 + held;
+    this.swarms.cursor.add(within(matrix, middle - y, lift + held * 0.4, x - middle, 0, size, 1, size, pool[9]), ink);
   }
 
   drawGhost(matrix, hand, x, y, d, lift) {

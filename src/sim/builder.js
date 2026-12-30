@@ -140,13 +140,13 @@ export class Builder {
     this.drag.fresh = true;
   }
 
-  // A press that went nowhere: open a subsidiary, or turn what was already there.
+  // A press that went nowhere opens a subsidiary. It doesn't turn a machine: a second tap to be sure
+  // used to point the one just placed somewhere else, and could silence every gun.
   release() {
     const drag = this.drag;
     this.drag = null;
     if (!drag || drag.moved || drag.fresh || !this.cell) return;
     if (this.cell.part === "sub") this.enter();
-    else this.rotate();
   }
 
   put(hand, d) {

@@ -203,7 +203,7 @@ export class View {
     // Nothing comes between you and the factory while you're working on it.
     this.aside += ((game.mode === "build" ? 1 : 0) - this.aside) * 0.2;
     this.moveBarrels();
-    this.factory.hold(this.looked);
+    this.factory.hold(...this.looked);
     if (game.mode === "drive" && game.tick % 7 === 0) this.smoke();
   }
 
@@ -218,10 +218,15 @@ export class View {
     return builder.trail.reduce((factory, index) => factory?.cells[index]?.nested, this.shown);
   }
 
-  // The subsidiary under the cursor.
+  // The subsidiary under the cursor, and how much bigger it can get without hiding a machine beside it.
   get looked() {
     const { builder, mode } = this.game;
-    return mode === "build" ? this.opened?.cells[at(builder.x, builder.y)]?.nested : null;
+    const { x, y } = builder || {};
+    const nested = mode === "build" ? this.opened?.cells[at(x, y)]?.nested : null;
+    if (!nested) return [null, 0];
+    const around = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => at(x + dx, y + dy))).filter((index) => index !== at(x, y));
+    const crowded = around.some((index) => (this.opened.cells[index]?.part ?? "belt") !== "belt");
+    return [nested, crowded ? 0.12 : 0.8];
   }
 
   // Barrels come and go with the lines that lead to them, while you watch.
@@ -576,7 +581,7 @@ export class View {
     const matrix = this.editPose();
     const { cell, hand } = builder;
     const lift = cell ? (cell.part === "belt" ? 0.12 : 0.72) : 0.05;
-    factory.drawCursor(matrix, builder.x, builder.y, lift, INK.paper, this.looked);
+    factory.drawCursor(matrix, builder.x, builder.y, lift, INK.paper, this.looked[0]);
     const held = hand !== "belt" || !cell;
     if (held && builder.fits(hand) && !builder.drag && !(cell && hand.startsWith("sub"))) factory.drawGhost(matrix, hand, builder.x, builder.y, builder.shaped(hand).d, lift + 0.12 + Math.sin(this.time * 5) * 0.05);
   }
@@ -678,23 +683,33 @@ export class View {
     this.effects.bit.add(pose(x - (wide - left) / 2, height + 0.06, y, 0, left, 0.05, 0.11), INK.paper);
   }
 
+  // How much of something loose is left: whatever's over or beside the hull shrinks away while you edit.
+  room(x, y) {
+    const { player, half } = this.game;
+    return this.aside > 0.01 && Math.hypot(x - player.x, y - player.y) < half * 2.4 + 1 ? Math.max(0, 1 - this.aside * 1.05) : 1;
+  }
+
   drawLoose() {
     const { game, effects: fx } = this;
     const world = this.identity || (this.identity = new THREE.Matrix4());
     for (const good of game.goods) {
       const hop = Math.abs(Math.sin(this.time * 4 + good.id)) * 0.12;
-      if (good.t < 5 && Math.sin(good.t * 14) > 0.3) continue;
-      this.factory.drawProduct(good.product, world, good.x, 0.06 + hop, good.y, this.time + good.id, good.crumb ? 0.22 : good.product.type === "crate" ? 0.72 : 0.5, 0);
+      const room = this.room(good.x, good.y);
+      if (!room || (good.t < 5 && Math.sin(good.t * 14) > 0.3)) continue;
+      this.factory.drawProduct(good.product, world, good.x, 0.06 + hop, good.y, this.time + good.id, room * (good.crumb ? 0.22 : good.product.type === "crate" ? 0.72 : 0.5), 0);
     }
-    for (const junk of this.trash) fx.bag.add(pose(junk.x, junk.h, junk.y, junk.spin, 0.45 * Math.min(1, junk.t * 1.5)));
+    for (const junk of this.trash) fx.bag.add(pose(junk.x, junk.h, junk.y, junk.spin, 0.45 * Math.min(1, junk.t * 1.5) * this.room(junk.x, junk.y)));
     for (const shot of game.shots) {
+      const room = this.room(shot.x, shot.y);
+      if (!room) continue;
       const small = shot.product.type === "crate" || shot.product.mass > 3 ? 1.02 : 0.68;
       const heading = Math.atan2(shot.dy, shot.dx);
-      const size = small * (shot.power < 1 ? 0.78 : 1) * (1 + 0.07 * shot.product.layers);
+      const size = room * small * (shot.power < 1 ? 0.78 : 1) * (1 + 0.07 * shot.product.layers);
       this.factory.drawProduct(shot.product, world, shot.x, 0.62, shot.y, heading + shot.age * 0.12, size, shot.depth > 1 ? 2 : 0);
     }
     for (const shop of game.shops) {
-      const pop = Math.min(1, (9 - shop.t) * 6, shop.t * 5) * (1 + (shop.sold || 0) * 0.02);
+      const pop = this.room(shop.x, shop.y) * Math.min(1, (9 - shop.t) * 6, shop.t * 5) * (1 + (shop.sold || 0) * 0.02);
+      if (!pop) continue;
       fx.stall.add(pose(shop.x, 0, shop.y, Math.PI / 2, 1.05 * pop, 1.05 * pop, 1.05 * pop));
       shop.stock.slice(0, 6).forEach((product, i) => this.factory.drawProduct(product, world, shop.x + ((i % 3) - 1) * 0.36, 0.52 * pop, shop.y + 0.62 + Math.floor(i / 3) * 0.3, 0, 0.42 * pop, 1));
     }
@@ -709,7 +724,8 @@ export class View {
     }
     for (const patch of game.patches) {
       const life = patch.t / patch.whole;
-      const r = patch.r * Math.min(1, life * 3);
+      const r = patch.r * Math.min(1, life * 3) * this.room(patch.x, patch.y);
+      if (!r) continue;
       fx.disc.add(pose(patch.x, 0.035, patch.y, 0, r), LAYERS.fry.ink);
       for (let i = 0; i < 4; i++) {
         const angle = i * 1.7 + patch.x * 3;

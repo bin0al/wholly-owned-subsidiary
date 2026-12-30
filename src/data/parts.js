@@ -68,7 +68,7 @@ export const PARTS = {
   bridge: { name: "Bridge", does: "Lets two lines cross without mixing.", free: true, time: 12 },
   ...layerParts,
   bundle: { name: "Variety Packer", does: "Packs any two things into one shot and adds a third free, a copy of the first. On impact one lands and the others fly on.", ink: 0xb8854f, time: 20, weight: 6 },
-  unbox: { name: "Unboxing Room", does: "Opens each crate and sends on what's inside, one thing at a time. Layers around the crate end up around everything in it.", ink: 0xe3c793, time: 18, weight: 6, unbox: 8, from: 2 },
+  unbox: { name: "Unboxing Room", does: "Opens each crate and sends on what's inside, one thing at a time. Layers around the crate end up around everything in it.", ink: 0xe3c793, time: 16, weight: 6, unbox: 7, from: 2 },
   mail: { name: "Direct Mail", does: "Copies every second thing that passes and fires the copy straight out of the hull, however deep it is. Copies fly further.", ink: 0xf4ecd9, time: 12, weight: 6, mail: true, patience: 20, from: 2 },
   repair: { name: "Warranty Desk", does: "Repairs your hull with every second thing that passes. More layers repair more. Takes nothing while the hull is full.", ink: 0x2b49d6, time: 24, weight: 5, share: "repair" },
   dividend: { name: "Shareholder Chute", does: "Passes goods along. If the line ahead is blocked, it turns them into growth instead. More layers, more growth.", ink: 0x1c1a1f, time: 24, weight: 6, cut: "dividend", patience: 20 },

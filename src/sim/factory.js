@@ -69,6 +69,7 @@ export class Factory {
         last: -1,
         want: 0,
         turn: 0,
+        wait: 0,
         worked: 0,
         feeds: [], // the sides something arrives from
         open: false, // an unboxing room with a crate on the table, or a copy already in the post
@@ -91,6 +92,28 @@ export class Factory {
     });
     this.order = this.sort();
     for (const cell of this.cells) if (cell) cell.feeds = [0, 1, 2, 3].filter((side) => takesFrom(cell, side) && this.fed(cell, side));
+  }
+
+  // Another copy of this factory with the same goods in the same places, all the way in.
+  twin() {
+    const twin = new Factory(this.defs, this.defId);
+    twin.match(this);
+    return twin;
+  }
+
+  match(other) {
+    this.ticks = other.ticks;
+    for (const kind of KINDS) this.chutes[kind] = { queue: [...other.chutes[kind].queue], idle: other.chutes[kind].idle };
+    this.cells.forEach((cell, index) => {
+      const from = other.cells[index];
+      if (!cell || !from || from.part !== cell.part || from.sub !== cell.sub) return;
+      const { slots, hold, last, want, turn, wait, worked, open } = from;
+      Object.assign(cell, { slots: slots.map((slot) => ({ ...slot })), hold: [...hold], last, want, turn, wait, worked, open });
+      if (!cell.nested) return;
+      const { inbox, boxes, ready, pace } = from;
+      Object.assign(cell, { inbox, boxes: boxes.map((box) => box && [...box]), ready: [...ready], pace: [...pace] });
+      cell.nested.match(from.nested);
+    });
   }
 
   // Whether anything can arrive through this side: from a chute, or from a neighbour that sends things this way.
