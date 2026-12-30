@@ -496,7 +496,7 @@ export class View {
         const gulp = creature.bite > 0.9 ? 1 + Math.sin(this.time * 50) * 0.12 : 1;
         this.creatures.storm.add(pose(x, height + Math.sin(this.time) * 0.3, y, Math.sin(this.time * 0.2) * 0.4, r * gulp, r * (creature.state === "retreat" ? 0.6 : 1), r / gulp), accent, tint, strength);
         if (edible) this.factory.swarms.tag.add(pose(x, height + r * 0.75, y, Math.PI / 2, 1.9));
-        else this.drawHealth({ ...creature, y: y + r * 0.9 }, height + 0.4);
+        else this.drawHealth({ ...creature, y: y + r * 0.9 }, height + r);
         continue;
       }
       const crouch = creature.state === "walk" && kind.ai === "hop" && creature.t < 0.25 ? 0.75 : 1;

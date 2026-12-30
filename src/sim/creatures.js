@@ -38,9 +38,9 @@ export const isEdible = (game, creature) => rank(creature.kind.edible) <= rank([
 // The weather is on the menu before it's within reach: it has to be shot down first.
 export const isTarget = (game, creature) => creature.state !== "retreat" && creature.state !== "sunk" && (!isEdible(game, creature) || Boolean(creature.kind.boss));
 
-// Frozen food keeps: you can get it down up to three levels early.
+// Frozen food keeps: you can get it down up to two levels early.
 export const canSwallow = (game, creature) =>
-  (isEdible(game, creature) && (!creature.kind.boss || creature.state === "sunk")) || (creature.frozen > 0 && !creature.kind.boss && rank(creature.kind.edible) <= rank([game.tier, game.level]) + 3);
+  (isEdible(game, creature) && (!creature.kind.boss || creature.state === "sunk")) || (creature.frozen > 0 && !creature.kind.boss && rank(creature.kind.edible) <= rank([game.tier, game.level]) + 2);
 
 // Only living ground sends anything.
 export function runSpawns(game) {

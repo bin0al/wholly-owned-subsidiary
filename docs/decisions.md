@@ -54,3 +54,4 @@ To undo: start again.
 
 Why: the player chose publishing and gamepad support. Solo follows from the pausing.
 To undo: online play would be expensive to add.
+- Frozen food can be swallowed two levels early, not three. At three, bots that always took the Flash Freezer won 86% and bots that never did won 63%; now it's 85% and 70%, in line with the others. Under "always" and "never" policies every machine lands between 67% and 85%, and in mixed runs taking one or passing it up makes little difference. Good enough until people have played it.

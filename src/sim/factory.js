@@ -289,7 +289,8 @@ export function ration(kinds, tier) {
 }
 
 // Runs a spare copy of a layout on a steady diet and reports what comes out.
-export function survey(defs, defId, seconds = 24) {
+// With `full`, the hull needs no mending, so the desks take nothing.
+export function survey(defs, defId, seconds = 24, { full = false } = {}) {
   const spare = new Factory(defs, defId);
   const tier = spare.def.tier;
   const sides = [null, new Map(), new Map(), new Map()];
@@ -301,6 +302,7 @@ export function survey(defs, defId, seconds = 24) {
       return true;
     },
     sink(kind, item) {
+      if (full && kind === "repair") return false;
       sinks[kind] += item.price;
       return true;
     },

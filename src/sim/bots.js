@@ -66,6 +66,8 @@ export function build(game, rng) {
         spare.cells[i] = builder.shaped(part);
         const report = survey({ ...game.defs, [spare.id]: spare }, spare.id, 10);
         let score = rng.next() * 2 + Math.min(report.repair, 3) + report.dividend * 0.2;
+        // A chute earns nothing on a line that moves, so look at the one that backs up when the hull is full.
+        if (part === "dividend") score += survey({ ...game.defs, [spare.id]: spare }, spare.id, 10, { full: true }).dividend;
         for (const side of report.sides) for (const { product, rate } of side || []) score += rate * product.price;
         if (score > bestScore) [best, bestScore] = [i, score];
       }
