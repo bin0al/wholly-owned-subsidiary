@@ -533,6 +533,15 @@ export class Game {
     const places = {
       drive: () => this.setMode("drive"),
       pick: () => (this.setMode("drive"), (this.growth = this.need), this.levelUp()),
+      // One of every machine in the tray, a full stomach, and something to shoot at outside.
+      bench: () => {
+        this.setMode("drive");
+        this.level = 3;
+        for (const part of CARD_PARTS) this.pool[part] = 1;
+        for (let i = 0; i < 6; i++) spawn(this, "hedgehog", this.player.x + 7 + (i % 2) * 2, this.player.y - 5 + i * 2);
+        for (let i = 0; i < 8; i++) for (const kind of ["F", "P", "S"]) this.stomach(raw(kind), 0);
+        this.openFactory();
+      },
       wasps: () => jump(1, 4),
       goose: () => (jump(1, 7), spawn(this, "goose", this.player.x + 9, this.player.y)),
       fold: () => (jump(1, 7), (this.growth = this.need), this.levelUp()),
