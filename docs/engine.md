@@ -1,0 +1,23 @@
+# Engine notes: Wholly Owned Subsidiary
+
+Read this before writing engine code. Check anything uncertain against the documentation for the exact versions below, not from memory.
+
+## Versions
+
+- Plain ES modules in the browser, with no build step
+- three.js 0.188.0 in `vendor/three/` (`three.module.js` imports `three.core.js` beside it). WebGL2 through `WebGLRenderer`
+- playwright-core 1.66.1, development only, driving the installed Chrome
+- Documentation: https://threejs.org/docs/ and the shader text inside `vendor/three/three.module.js`
+
+## How this project does things
+
+- `src/data/`: content and numbers. `src/sim/`: rules, no browser. `src/view/`: drawing, reads the sim and never writes to it.
+- The game ticks at 60 a second. The browser loop catches up with whole ticks; the harness calls them directly.
+- All randomness in the rules comes from `game.rng`. The view has its own generator, so drawing can't change a run.
+- The sim leaves short-lived `game.events` for the view, the sound and the harness.
+- Units: a new harvester is always about 3 units wide. A fold divides the world's coordinates instead of growing the numbers.
+- Grid directions are 0 front, 1 right, 2 back, 3 left, in the hull's frame.
+
+## Gotchas
+
+Add one line each time something behaves differently than expected: what happened, and what to do instead.

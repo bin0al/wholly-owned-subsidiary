@@ -1,0 +1,6 @@
+playtest/
+private/
+node_modules/
+.env*
+.DS_Store
+.claude/settings.local.json

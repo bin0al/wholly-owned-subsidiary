@@ -1,0 +1,12 @@
+{
+  "name": "wholly-owned-subsidiary",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

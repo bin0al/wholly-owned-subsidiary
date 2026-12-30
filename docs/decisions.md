@@ -1,0 +1,43 @@
+# Decisions: Wholly Owned Subsidiary
+
+Newest first. Log choices that shape the game or would be awkward to undo, not every small one. When a decision is replaced, leave the old entry and link the new one.
+
+## 2026-12-30: Game logic runs without a browser
+
+Why: `src/sim/` never touches the DOM, the clock or `Math.random`, so bots can play whole runs in Node in seconds and the same seed always gives the same game.
+Rejected: logic inside the render loop.
+To undo: hard, and there's no reason to.
+
+## 2026-12-30: three.js 0.188.0, copied into `vendor/`
+
+Why: the fold has to be seen. The old vehicle is stamped into a tile and keeps running in there, which is simplest as a real nested scene. Flat-ink shading with halftone shadows is one patch to one built-in material.
+Rejected: Canvas 2D (no depth for the fold), a hand-written WebGL renderer (time better spent on the game).
+To undo: only `src/view/` knows about it.
+
+## 2026-12-30: Every machine takes every item
+
+Why: machines wrap whatever arrives, so no layout can jam on a wrong ingredient. The puzzle is order, side and space. Three kinds of matter arrive at three fixed chutes.
+Rejected: recipes with specific inputs.
+To undo: moderate; the packaging idea depends on it.
+
+## 2026-12-30: What leaves the hull is fired; in a folded factory, what leaves goes on the outer belt
+
+Why: one rule makes every layout a weapon first and a component later. No gun parts exist. The front never fires, because the front is the mouth, so driving becomes broadside work.
+Rejected: guns as grid machines, aiming all shots from the centre.
+To undo: it's the seam the fold depends on.
+
+## 2026-12-30: Concept
+
+Why: folding explains growth, enemies that never scale, and the ending with one rule, and it means a finished build never stops being used.
+Rejected, from six:
+- *Everything Must Go*: shots are products, and no creature buys the same one twice. Its tone survives here. Per-creature memory would be unreadable in a crowd.
+- *Trickle Down*: no belts; cargo tips through the grid as you steer. Bends the automation half too far.
+- *Repeat Customer*: drop half-made bales, drive back and swallow them again. Best verb of the six, but it makes a finished layout a chore.
+- *Closing Costs*: a finite wrapping planet whose cleared lanes are deleted. Goes quiet mid-run.
+- *Futures*: position is time, so everything ages as it moves east. Fights the "nothing scales" rule.
+To undo: start again.
+
+## 2026-12-30: Browser, public repository, solo, mouse and keyboard plus gamepad
+
+Why: the player chose publishing and gamepad support. Solo follows from the pausing.
+To undo: online play would be expensive to add.
