@@ -52,7 +52,7 @@ Good to know:
 ## Next
 
 - **Milestone 3:** the reversal and the end of a run
-- **Milestone 4:** what carries over between runs: you as a draftable tile in the next one, other starting machines, and, the player's idea, machines to unlock and a list on the title screen of which ones are in the running, so more machines don't mean worse offers. Unlock the strange ones rather than the strong ones, keep a minimum in the running, and no stat buffs. Ask about the save format first
+- **Milestone 4:** what carries over between runs: you as a draftable tile in the next one, other starting machines, and unlocks. From the player: an unlock must never feel like a punishment, so an offer can be banned for the rest of the run, with another ban earned every few machines unlocked. No switching machines off beforehand, which only rewards cutting the list down to favourites. Basic parts can be unlocks too, such as the bridge or a sorter; the splitter stays free from the start. No stat buffs: they don't suit a game this countable. Ask about the save format first
 - **Milestone 5:** sound worth leaving on, and a finished look for every screen
 - **Milestone 6:** balance across many seeds, more machines that interlock
 
