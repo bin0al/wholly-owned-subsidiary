@@ -318,8 +318,8 @@ export class Factory {
     cell.want &= ~bit;
     if (cell.part === "bundle") {
       cell.hold.push(item);
-      if (cell.hold.length < 3) return true;
-      item = crate(cell.hold);
+      if (cell.hold.length < 2) return true;
+      item = crate([...cell.hold, cell.hold[0]]); // buy two, get one free
       cell.hold = [];
       cell.worked = 10;
     }

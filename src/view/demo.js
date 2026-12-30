@@ -52,7 +52,7 @@ export class Demo {
     // Three floors down, and straight out of the side.
     if (part === "mail") return { comes: [[wrap("fry", P), 0], [wrap("fry", P), 22]], posts: wrap("fry", P), at: [28, 50] };
     if (LAYERS[part]) return { comes: [[P, 0]], fires: wrap(part, P), at: 40 };
-    if (part === "bundle") return { comes: [[F, 0], [F, 14], [P, 28]], fires: crate([F, F, P]), at: 68 };
+    if (part === "bundle") return { comes: [[P, 6], [F, 24]], fires: crate([P, F, P]), at: 64 };
     if (part === "sub") {
       const [best] = survey(defs, sub, 10).sides.flatMap((side) => side || []).sort((a, b) => b.rate - a.rate);
       return { comes: [[ration(["P", "P", "F", "S"], defs[sub].tier + 1), 0]], sends: best && crate(new Array(4).fill(best.product)), at: 56 };

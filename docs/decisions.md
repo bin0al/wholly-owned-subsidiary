@@ -4,12 +4,14 @@ Newest first. Log choices that shape the game or would be awkward to undo, not e
 
 ## 2026-12-30: What the second milestone's critic changed
 
-- The Warranty Desk keeps every second thing and passes the rest along. As a dead end it swallowed everything mown, and in the third class the guns were silent for 45% of the time there was something dangerous to shoot. Now it's about 10%. Rejected: more fibre, which feeds the same trap. This is the mistake the Shareholder Chute made before it, so the rule is general now: no machine takes a whole line.
+- The Warranty Desk keeps every second thing and passes the rest along. As a dead end it swallowed everything mown, and in the third class the guns were silent for 45% of the time there was something dangerous to shoot. Now it's 12%, the same as in the second class. Rejected: more fibre, which feeds the same trap. This is the mistake the Shareholder Chute made before it, so the rule is general now: no machine takes a whole line.
 - Direct Mail posts a copy of every second thing instead of the thing itself, for the same reason.
+- The first thing out of a crate lands on whatever the crate hit, and the rest fly on. Before, against anything small, everything inside flew past. It holds for every crate, a franchise's included.
+- The Variety Packer takes two things instead of three and adds a third free, a copy of the first. Waiting for three made a gun fire too rarely for a lawn full of small animals: bots that always took it got through the first class 74% of the time, and now 85%. Rejected: harder boxes, which didn't help, and cutting the Brand Press, which is half of the player's favourite pairing.
 - However good the goods are, a hull is mended at 4% a second at most (`MEND`). Without a limit a rich enough factory couldn't be hurt, and nothing at the end of a run mattered.
 - The river's swells come in sets, up to three by the end, with a lull after each. The lull is when to drink. One dry stretch weakens a swell, three in a row stop it, and a frozen one stops it at once, so shooting upstream protects you. This replaces the single swell in the entry below, which nobody ever lost to.
 - The storm drops more bolts with every bite taken out of it, some of them beside you. Driving straight at it without dodging is meant to lose more often than not. The test for that situation now keeps the hull full and only asks whether the guns bring the storm down, because surviving it is a separate question.
-- From the second class on, a new level pays half at first and catches up over 20 seconds. A strong factory used to skip through levels, and the shortest wins took six minutes.
+- From the second class on, a new level pays a little under half at first and catches up over 21 seconds. A strong factory used to skip through levels, and the shortest wins took six minutes.
 - Waste leaves in small bin bags, three things to a bag. In its own colours it looked like gunfire.
 - An outline is never thicker than the thing it surrounds, and the subsidiary under the cursor is held up at nearly twice its size. Two factories down used to be a black smudge.
 

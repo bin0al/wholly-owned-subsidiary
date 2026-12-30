@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import { Game } from "../src/sim/game.js";
 import { Factory, createDef, survey, at } from "../src/sim/factory.js";
 import { Builder } from "../src/sim/builder.js";
-import { raw, wrap, crate, unpack, describe } from "../src/sim/product.js";
+import { raw, wrap, crate, unpack, describe, hitDamage } from "../src/sim/product.js";
 import { spawn, isEdible, isTarget, canSwallow, isHidden, hashCreatures } from "../src/sim/creatures.js";
 import { BARE, ROOT, WATER } from "../src/sim/ground.js";
-import { shoot } from "../src/sim/shots.js";
+import { shoot, stepPatches, stepShots } from "../src/sim/shots.js";
 import { CREATURES, WAVES } from "../src/data/creatures.js";
 import { CARD_PARTS, LAYERS, PARTS } from "../src/data/parts.js";
 import { FOLD_SCALE, MEND, SURGE, TICK } from "../src/data/tuning.js";
@@ -323,6 +323,39 @@ test("Direct Mail copies every second thing that passes, and posts what can't go
   assert.ok(last.posted > 50 && !last.fired, JSON.stringify(last));
   const deadEnd = count([0, 2, 1], [1, 2, 1]);
   assert.ok(deadEnd.posted > 30, `a dead end: ${JSON.stringify(deadEnd)}`);
+});
+
+test("a Variety Packer packs two and adds a copy of the first", () => {
+  const defs = { a: createDef("a", "A", 1) };
+  line(defs.a, [0, 0, 2], [2, 0, 3], [1, 0, 3], [0, 1, 2, "bundle"], [0, 2, 3]);
+  const out = [];
+  const factory = new Factory(defs, "a");
+  const env = { dock: (side, lane, item) => out.push(item) > 0, sink: () => true, spill() {} };
+  for (let i = 0; i < 1200; i++) {
+    if (i % 40 === 0) factory.feed(raw("FPP"[(i / 40) % 3]), env);
+    factory.tick(env);
+  }
+  assert.ok(out.length > 5);
+  for (const { items } of out) assert.ok(items.length === 3 && items[2] === items[0]);
+});
+
+test("the first thing out of a crate lands on whatever the crate hit", () => {
+  const hurtBy = (product) => {
+    const game = driving(3);
+    const wasp = spawn(game, "wasp", game.player.x + 9, game.player.y); // small enough for the rest to miss
+    Object.assign(wasp, { hp: 1e6, frozen: 1e6 });
+    game.creatures = [wasp];
+    game.hash = hashCreatures(game.creatures);
+    shoot(game, product, game.player.x + 7, game.player.y, 0);
+    for (let i = 0; i < 40; i++) {
+      stepShots(game);
+      stepPatches(game);
+    }
+    return 1e6 - wasp.hp;
+  };
+  const box = hitDamage(crate([raw("F"), raw("P"), raw("P"), raw("P")]));
+  assert.ok(Math.abs(hurtBy(crate([raw("F"), raw("P"), raw("P"), raw("P")])) - box - hitDamage(raw("F"))) < 0.01);
+  assert.ok(hurtBy(crate([wrap("fizz", raw("F")), raw("P"), raw("P"), raw("P")])) > box + hitDamage(wrap("fizz", raw("F"))), "and does there whatever it does");
 });
 
 test("a hull is only mended so fast, whatever goes in", () => {

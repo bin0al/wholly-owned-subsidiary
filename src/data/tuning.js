@@ -50,9 +50,9 @@ export const RIVER = {
 // in sets, one at first and up to three by the end, and the lull between is when to drink. A dry
 // stretch takes the force out of one and a frozen stretch stops it, so whatever your guns can
 // reach upstream protects you.
-export const SURGE = { lull: 3.2, least: 2, apart: 0.75, set: 3, first: 1.5, from: 18, speed: 4.6, spent: 0.3, warning: 1, reach: 5.4, damage: 30, push: 9 };
+export const SURGE = { lull: 3.2, least: 2, apart: 0.75, set: 3, first: 1.5, from: 18, speed: 5.2, spent: 0.25, warning: 1, reach: 5.4, damage: 32, push: 9 };
 // The storm that ends the second class throws more at you with every bite you take out of it.
-export const VOLLEY = { every: 2.4, bolts: 2, damage: 20, warning: 0.95, spots: [[0, 0], [0.7, 0], [0.6, 3.6], [0.6, -3.6], [1.3, 0], [1.2, 3.6]] };
+export const VOLLEY = { every: 2.4, bolts: 3, damage: 20, warning: 0.95, spots: [[0, 0], [0.7, 0], [0.6, 3.6], [0.6, -3.6], [1.3, 0], [1.2, 3.6]] };
 export const HILL = { wakes: 3, near: 5, slam: 6.2, windup: 0.95 };
 
 // Mowing is mostly ammunition; animals are mostly growth.
@@ -67,7 +67,7 @@ export const GROWTH = {
 // A level that drags on pays better and better, and the thing at the top of a class
 // tires, so a weak factory slows a run down without stalling it. From the second class on, a new
 // level starts by paying less, so a strong one can't skip through them.
-export const IMPATIENCE = { after: 36, double: 18, slow: 0.5, warm: 20 };
+export const IMPATIENCE = { after: 36, double: 18, slow: 0.45, warm: 21 };
 
 export const DOCK = { cooldown: 9, range: 11.5, arc: 1.2 };
 export const POST = { every: 3, range: 18, reach: 1.7 }; // direct mail goes further than anything else

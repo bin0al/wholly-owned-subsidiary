@@ -80,7 +80,8 @@ function open(game, shot, target) {
   if (product.type === "core") return;
   if (product.type === "crate") {
     const { items } = product;
-    items.forEach((item, i) => shoot(game, item, x, y, angle + (i - (items.length - 1) / 2) * 0.5, next));
+    // The first thing out lands on whatever the crate hit. The rest carry on past it.
+    items.forEach((item, i) => shoot(game, item, x, y, angle + (i - (items.length - 1) / 2) * 0.5, i ? next : { ...next, skip: 0 }));
     return;
   }
   const effect = LAYERS[product.op].open;

@@ -19,7 +19,7 @@ export const CREATURES = {
 
   // Places, not animals. `bulk` means it moves you, not the other way round.
   root: { name: "Root", home: 3, r: 0.5, hp: 150, speed: 2.7, damage: 7, edible: [3, 4], pack: ["F", "F", "F", "F"], ai: "root" },
-  molehill: { name: "Molehill", home: 3, r: 0.95, hp: 500, speed: 5.6, damage: 10, edible: [3, 6], pack: ["P", "F", "P", "S"], ai: "burrow" },
+  molehill: { name: "Molehill", home: 3, r: 0.95, hp: 500, speed: 5.6, damage: 12, edible: [3, 6], pack: ["P", "F", "P", "S"], ai: "burrow" },
   hill: { name: "Hill", home: 3, r: 3.1, hp: 4200, speed: 2.1, damage: 22, edible: [3, 7], pack: ["F", "P", "F", "S"], crates: 6, ai: "hill", bulk: true },
   river: { name: "River", home: 3, r: 2.3, hp: 1100, speed: 3.3, damage: 7, edible: [3, 7], pack: ["S", "S", "P", "S"], ai: "river", bulk: true },
 };
