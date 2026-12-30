@@ -2,6 +2,8 @@
 // Lets an agent play the game. See the game-playtest skill for the contract.
 //   play start [--seed N] [--pad]      play do STEP...      play stop
 //   play state      play goto NAME     play sim --bot NAME --runs N [--seed N]
+//   play drive FRAMES      lets a bot play on from here, building as it goes
+//   play smoke [URL]       the page as a player gets it: real time, sound on, no hooks
 // Set PLAY_SESSION to a name to keep two sessions apart.
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -49,6 +51,7 @@ const commands = {
   },
   state: async () => print(await ask("state")),
   goto: async () => print(await ask("goto", args)),
+  drive: async () => print(await ask("drive", args)),
   async stop(quiet) {
     try {
       await ask("stop", [], true);
@@ -77,6 +80,7 @@ const commands = {
     console.log(JSON.stringify(measure(results), null, 2));
   },
   serve,
+  smoke,
 };
 
 function print({ lines }) {
@@ -104,25 +108,85 @@ async function ask(what, steps = [], quiet = false) {
   return reply;
 }
 
-// The background half: one browser, one page, one command at a time.
-async function serve() {
-  const { chromium } = await import("playwright-core");
-  const site = spawn(process.execPath, [join(root, "tools", "serve.mjs"), String(20000 + Math.floor(Math.random() * 30000))], { stdio: ["ignore", "pipe", "inherit"], windowsHide: true });
+// Plays for a few seconds the way a person would. Catches what stepping the game by hand hides.
+async function smoke() {
+  const url = args[0];
+  const site = url ? null : await startSite();
+  const browser = await openBrowser(["--autoplay-policy=no-user-gesture-required"]);
+  const problems = [];
+  let seen = {};
+  try {
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    page.setDefaultTimeout(8000);
+    page.on("pageerror", (error) => problems.push(error.stack));
+    page.on("console", (message) => ["error", "warning"].includes(message.type()) && problems.push(message.text()));
+    page.on("requestfailed", (request) => problems.push(`Couldn't load ${request.url()}`));
+    page.on("response", (response) => response.status() >= 400 && problems.push(`${response.status()} for ${response.url()}`));
+    await page.goto(`${url || site.address}?seed=3`);
+    await page.waitForSelector(".poster");
+    await page.keyboard.press("Space");
+    await page.waitForSelector(".row.hull");
+    await page.evaluate(() => {
+      window.gaps = [];
+      let last = performance.now();
+      const watch = (now) => {
+        window.gaps.push(now - last);
+        last = now;
+        requestAnimationFrame(watch);
+      };
+      requestAnimationFrame(watch);
+    });
+    for (const [key, time] of [["KeyW", 1300], ["KeyD", 1300], ["KeyS", 1000], ["KeyA", 1300], ["KeyW", 1300]]) {
+      await page.keyboard.down(key);
+      await page.waitForTimeout(time);
+      await page.keyboard.up(key);
+      if (!(await page.$(".card"))) continue;
+      await page.waitForTimeout(300);
+      await page.keyboard.press("Space");
+      await page.waitForTimeout(500);
+      await page.keyboard.press("Tab");
+    }
+    mkdirSync(folder, { recursive: true });
+    await page.screenshot({ path: join(folder, "smoke.png") });
+    seen = await page.evaluate(() => {
+      const gaps = window.gaps.slice(5).sort((a, b) => a - b);
+      return { frames: gaps.length, medianMs: +gaps[gaps.length >> 1].toFixed(1), slowestOneInHundredMs: +gaps[Math.floor(gaps.length * 0.99)].toFixed(1), label: document.querySelector("#hud").innerText.split("\n").filter(Boolean).slice(0, 6).join(" | ") };
+    });
+  } catch (error) {
+    problems.unshift(error.message.split("\n")[0]);
+  } finally {
+    await browser.close().catch(() => {});
+    site?.process.kill();
+  }
+  console.log(JSON.stringify({ ...seen, problems }, null, 2));
+  if (problems.length) process.exit(1);
+}
+
+async function startSite() {
+  const child = spawn(process.execPath, [join(root, "tools", "serve.mjs"), String(20000 + Math.floor(Math.random() * 30000))], { stdio: ["ignore", "pipe", "inherit"], windowsHide: true });
   const address = await new Promise((done, stop) => {
-    site.stdout.on("data", (data) => done(String(data).trim()));
-    site.on("exit", () => stop(new Error("The web server didn't start")));
+    child.stdout.on("data", (data) => done(String(data).trim()));
+    child.on("exit", () => stop(new Error("The web server didn't start")));
   });
-  const launch = { headless: true, args: ["--ignore-gpu-blocklist", "--enable-gpu", "--use-angle=d3d11"] };
-  if (process.platform !== "win32") launch.args = ["--ignore-gpu-blocklist"];
-  let browser;
+  return { process: child, address };
+}
+
+async function openBrowser(extra = []) {
+  const { chromium } = await import("playwright-core");
+  const graphics = process.platform === "win32" ? ["--enable-gpu", "--use-angle=d3d11"] : [];
   for (const channel of ["chrome", "msedge", undefined]) {
     try {
-      browser = await chromium.launch({ ...launch, channel });
-      break;
+      return await chromium.launch({ headless: true, channel, args: ["--ignore-gpu-blocklist", ...graphics, ...extra] });
     } catch (error) {
       if (channel === undefined) throw error;
     }
   }
+}
+
+// The background half: one browser, one page, one command at a time.
+async function serve() {
+  const site = await startSite();
+  const browser = await openBrowser();
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   const errors = [];
   page.on("pageerror", (error) => errors.push(`Error in the game: ${error.stack || error.message}`));
@@ -139,10 +203,10 @@ async function serve() {
   const quit = async (code) => {
     rmSync(sessionFile, { force: true });
     await browser.close().catch(() => {});
-    site.kill();
+    site.process.kill();
     process.exit(code);
   };
-  await page.goto(`${address}?harness&seed=${flag("seed", "1")}`);
+  await page.goto(`${site.address}?harness&seed=${flag("seed", "1")}`);
   try {
     await page.waitForFunction(() => window.harnessReady, null, { timeout: 25_000 });
   } catch {
@@ -204,6 +268,7 @@ async function serve() {
           if (errors.length) break;
         }
       else if (what === "goto") await page.evaluate((place) => window.harness.goto(place), steps[0]);
+      else if (what === "drive") for (let left = Number(steps[0]) || 60; left > 0; left -= 300) await page.evaluate((n) => window.harness.bot("mower", n), Math.min(300, left));
       else if (what === "state") lines.push(JSON.stringify({ ...(await page.evaluate(() => window.harness.state())), errors }, null, 1));
     } catch (problem) {
       error = problem.message;
@@ -261,5 +326,5 @@ function measure(results) {
   };
 }
 
-if (!commands[command]) fail("Use one of: start, do, stop, state, goto, sim");
+if (!commands[command]) fail("Use one of: start, do, stop, state, goto, drive, sim, smoke");
 await commands[command]();

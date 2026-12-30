@@ -31,6 +31,7 @@ kbd { display: inline-block; font: 800 0.8rem var(--plain); border: var(--rule);
 .row b:last-child { text-align: right; }
 .order { padding: 0.35rem 0; border-bottom: 1px solid; }
 .hint { padding-top: 0.45rem; font-size: 0.85rem; }
+.hint kbd + kbd, .hint kbd:nth-of-type(2) { margin-left: 0.9rem; }
 
 /* Title */
 .poster { position: absolute; left: 6vw; top: 50%; transform: translateY(-50%); background: var(--paper); border: 4px solid; padding: 1.6rem 2rem 1.4rem; max-width: 34rem; }
@@ -67,10 +68,11 @@ kbd { display: inline-block; font: 800 0.8rem var(--plain); border: var(--rule);
 .part b { text-align: right; }
 .part.on { background: var(--ink); color: var(--paper); font-weight: 700; }
 .about { min-height: 5.6rem; line-height: 1.3; }
-.out { display: grid; grid-template-columns: 3rem 5.4rem 1fr 4rem; align-items: center; min-height: 2.3rem; border-bottom: 1px solid rgb(28 26 31 / 0.25); font-size: 0.9rem; }
+.out { display: grid; grid-template-columns: 3rem 5.6rem 1fr 4rem; align-items: center; gap: 0.2rem; min-height: 2.4rem; border-bottom: 1px solid rgb(28 26 31 / 0.25); font-size: 0.9rem; }
 .goods { display: flex; }
 .goods .icon { width: 1.7rem; height: 1.7rem; }
-.what { line-height: 1.1; }
+.what { line-height: 1.12; font-size: 0.82rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.what.none { color: var(--faint); }
 .out b:last-child { text-align: right; }
 .desks { font-size: 0.9rem; padding-top: 0.35rem; }
 .desk footer { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem 0.8rem; font-size: 0.9rem; border-top: 1px solid; padding-top: 0.7rem; }

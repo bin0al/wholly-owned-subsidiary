@@ -1,8 +1,197 @@
-// Sound, all of it made here. Quiet until the first key or click.
+// Sound, all of it made here: till noises, machinery, and in-store music. A folded
+// factory's tune keeps playing on top, two octaves up and four times as fast.
+import { FOLD_TICKS } from "../data/tuning.js";
+
+const SAVE = "wholly-owned-subsidiary/settings";
+const note = (n) => 440 * 2 ** ((n - 69) / 12);
+// Root, then the chord above it. Two bars of eight steps each.
+const CHORDS = [
+  [48, [64, 67, 71]], [45, [60, 64, 67]], [50, [65, 69, 72]], [43, [65, 71, 74]],
+  [52, [62, 67, 71]], [45, [61, 67, 71]], [50, [60, 65, 69]], [43, [64, 69, 71]],
+];
+const TUNE = [79, 0, 76, 74, 0, 72, 0, 71, 72, 0, 0, 67, 0, 69, 0, 0, 77, 0, 74, 72, 0, 69, 0, 71, 74, 0, 0, 71, 0, 67, 0, 0, 79, 0, 78, 79, 0, 83, 0, 79, 76, 0, 73, 0, 76, 0, 79, 0, 77, 0, 76, 74, 0, 72, 0, 69, 71, 0, 0, 74, 0, 0, 0, 0];
+
 export class Sound {
   constructor(game, { silent }) {
     this.game = game;
-    this.silent = silent;
+    this.last = {};
+    this.edits = 0;
+    this.streak = 0;
+    this.off = false;
+    try {
+      this.off = JSON.parse(localStorage.getItem(SAVE) || "{}").off === true;
+    } catch {}
+    if (silent) return;
+    const wake = () => this.wake();
+    addEventListener("keydown", (event) => {
+      wake();
+      if (event.code === "KeyM" && !event.repeat) this.toggle();
+    });
+    addEventListener("pointerdown", wake);
+    addEventListener("gamepadconnected", wake);
   }
-  advance() {}
+
+  wake() {
+    if (this.ctx) return this.ctx.state === "suspended" && this.ctx.resume();
+    const ctx = (this.ctx = new AudioContext());
+    this.main = ctx.createGain();
+    this.main.gain.value = this.off ? 0 : 0.55;
+    const limit = ctx.createDynamicsCompressor();
+    this.main.connect(limit).connect(ctx.destination);
+    this.tone = ctx.createBiquadFilter();
+    this.tone.type = "lowpass";
+    this.tone.frequency.value = 5200;
+    this.music = ctx.createGain();
+    this.music.gain.value = 0.34;
+    this.music.connect(this.tone).connect(this.main);
+    const length = ctx.sampleRate;
+    this.hiss = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = this.hiss.getChannelData(0);
+    for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+    this.next = ctx.currentTime + 0.1;
+    this.beat = 0;
+  }
+
+  toggle() {
+    this.off = !this.off;
+    this.main?.gain.setTargetAtTime(this.off ? 0 : 0.55, this.ctx.currentTime, 0.03);
+    try {
+      localStorage.setItem(SAVE, JSON.stringify({ version: 1, off: this.off }));
+    } catch {}
+  }
+
+  beep(pitch, length, { type = "sine", gain = 0.1, to = pitch, at = this.ctx.currentTime, into = this.main, pan = 0 } = {}) {
+    const { ctx } = this;
+    const osc = ctx.createOscillator();
+    const level = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(pitch, at);
+    if (to !== pitch) osc.frequency.exponentialRampToValueAtTime(to, at + length);
+    level.gain.setValueAtTime(0.0001, at);
+    level.gain.linearRampToValueAtTime(gain, at + 0.004);
+    level.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    if (pan) {
+      const side = ctx.createStereoPanner();
+      side.pan.value = pan;
+      osc.connect(level).connect(side).connect(into);
+    } else osc.connect(level).connect(into);
+    osc.start(at);
+    osc.stop(at + length + 0.02);
+  }
+
+  noise(length, { pitch = 1200, q = 0.8, gain = 0.1, type = "bandpass", at = this.ctx.currentTime, into = this.main } = {}) {
+    const { ctx } = this;
+    const source = ctx.createBufferSource();
+    const shape = ctx.createBiquadFilter();
+    const level = ctx.createGain();
+    source.buffer = this.hiss;
+    shape.type = type;
+    shape.frequency.value = pitch;
+    shape.Q.value = q;
+    level.gain.setValueAtTime(gain, at);
+    level.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    source.connect(shape).connect(level).connect(into);
+    source.start(at, Math.random() * 0.5, length + 0.05);
+  }
+
+  // A crowd of the same sound turns to mush, so each kind has a shortest gap.
+  ready(name, gap) {
+    const now = this.ctx.currentTime;
+    if (now - (this.last[name] ?? -1) < gap) return false;
+    this.last[name] = now;
+    return true;
+  }
+
+  advance(events) {
+    if (!this.ctx || this.ctx.state !== "running") return;
+    const { game } = this;
+    for (const event of events) this.play(event);
+    if (game.mode === "folding" && game.modeTicks === Math.floor(FOLD_TICKS / 2)) {
+      this.beep(90, 0.9, { type: "square", gain: 0.3, to: 28 });
+      this.noise(0.5, { pitch: 300, gain: 0.5, type: "lowpass" });
+    }
+    if (game.mode === "build" && game.builder.edits !== this.edits) {
+      this.edits = game.builder.edits;
+      if (this.edits && this.ready("edit", 0.04)) this.noise(0.05, { pitch: 1900, q: 3, gain: 0.35 }), this.beep(190, 0.06, { type: "square", gain: 0.05 });
+    }
+    this.playMusic();
+  }
+
+  play(event) {
+    const now = this.ctx.currentTime;
+    switch (event.type) {
+      case "fire":
+        if (this.ready("fire", 0.05)) this.beep({ F: 330, P: 220, S: 440 }[event.kind], 0.09, { type: "triangle", gain: 0.1, to: 90, pan: [0, 0.4, 0, -0.4][event.side] });
+        break;
+      case "open":
+        if (!this.ready(event.op, 0.06)) break;
+        if (event.op === "fry") this.noise(0.35, { pitch: 5200, q: 0.5, gain: 0.07 });
+        else if (event.op === "fizz") this.noise(0.22, { pitch: 420, gain: 0.32, type: "lowpass" }), this.beep(900, 0.12, { to: 2200, gain: 0.03 });
+        else if (event.op === "brand") this.beep(1320, 0.18, { gain: 0.045 }), this.beep(1980, 0.22, { gain: 0.03, at: now + 0.05 });
+        else if (event.op === "fun") for (const i of [0, 1, 2]) this.beep(700 + i * 160, 0.05, { type: "square", gain: 0.022, at: now + i * 0.035 });
+        else if (event.op === "ice") this.beep(2600, 0.2, { gain: 0.04, to: 3400 }), this.noise(0.08, { pitch: 7000, gain: 0.05 });
+        else if (event.op === "crate") this.noise(0.1, { pitch: 260, q: 1.6, gain: 0.4 });
+        break;
+      case "mow":
+        if (this.ready("mow", 0.075)) this.noise(0.07, { pitch: 2400, q: 0.6, gain: 0.05 });
+        break;
+      case "eat":
+        this.streak = now - (this.last.eat ?? 0) < 0.8 ? Math.min(9, this.streak + 1) : 0;
+        if (this.ready("eat", 0.05)) this.beep(note(84 + [0, 2, 4, 7, 9, 12, 14, 16, 19, 21][this.streak]), 0.07, { type: "square", gain: 0.05 });
+        break;
+      case "kill":
+        if (this.ready("kill", 0.05)) this.beep(260, 0.12, { type: "triangle", gain: 0.12, to: 60 });
+        break;
+      case "hurt":
+        if (this.ready("hurt", 0.08)) this.beep(120, 0.25, { type: "sawtooth", gain: 0.16, to: 45 }), this.noise(0.14, { pitch: 700, gain: 0.25 });
+        break;
+      case "level":
+        [76, 72, 79, 84].forEach((n, i) => this.beep(note(n), 0.7, { gain: 0.11, at: now + i * 0.16 }));
+        break;
+      case "chosen":
+        this.noise(0.08, { pitch: 600, q: 2, gain: 0.5 });
+        break;
+      case "fold":
+        this.beep(60, (FOLD_TICKS / 120) * 0.95, { type: "sawtooth", gain: 0.05, to: 240 });
+        break;
+      case "lightning":
+        if (this.ready("lightning", 0.1)) this.noise(0.12, { pitch: 3000, gain: 0.35 }), this.noise(0.8, { pitch: 160, gain: 0.5, type: "lowpass" });
+        break;
+      case "dead":
+        [67, 66, 65, 60].forEach((n, i) => this.beep(note(n), 0.5, { type: "triangle", gain: 0.13, at: now + i * 0.24 }));
+        break;
+      case "won":
+        [72, 76, 79, 84, 79, 84, 88].forEach((n, i) => this.beep(note(n), 0.6, { type: "triangle", gain: 0.12, at: now + i * 0.13 }));
+        break;
+    }
+  }
+
+  playMusic() {
+    const { ctx, game } = this;
+    const step = 60 / 112 / 2;
+    if (this.next < ctx.currentTime - 0.3) this.next = ctx.currentTime + 0.05; // the tab was asleep
+    // Muffled while you're at the desk, as if through a wall.
+    this.tone.frequency.setTargetAtTime(["build", "pick", "paused"].includes(game.mode) ? 750 : 5200, ctx.currentTime, 0.15);
+    while (this.next < ctx.currentTime + 0.14) {
+      const { beat } = this;
+      const at = this.next + (beat % 2 ? step * 0.12 : 0);
+      const [root, chord] = CHORDS[Math.floor(beat / 8) % CHORDS.length];
+      const into = this.music;
+      const eighth = beat % 8;
+      if ([0, 3, 4, 7].includes(eighth)) this.beep(note(root - (eighth === 4 ? 5 : 0)), 0.32, { type: "triangle", gain: 0.32, at, into });
+      if ([1, 3, 6].includes(eighth)) for (const n of chord) this.beep(note(n), 0.36, { gain: 0.085, at, into });
+      this.noise(0.045, { pitch: 7600, q: 0.7, gain: eighth % 4 === 2 ? 0.11 : 0.045, at, into });
+      const tune = TUNE[beat % TUNE.length];
+      if (tune && Math.floor(beat / TUNE.length) % 2 === 0) this.beep(note(tune), 0.5, { gain: 0.13, at, into });
+      for (let depth = 1; depth < game.tier; depth++) {
+        const pace = 4 ** depth;
+        for (let i = 0; i < pace; i++) {
+          const tiny = TUNE[(beat * pace + i) % TUNE.length];
+          if (tiny) this.beep(note(tiny + 24), 0.05, { type: "square", gain: 0.014, at: at + (i * step) / pace, into });
+        }
+      }
+      this.beat++;
+      this.next += step;
+    }
+  }
 }

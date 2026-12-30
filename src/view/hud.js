@@ -88,7 +88,7 @@ export class Hud {
       <div class="row hull"><b>Hull</b><i><u style="width:${hull}%"></u></i><b>${hull}%</b></div>
       <div class="row"><b>Growth</b><i><u style="width:${growth}%"></u></i><b>${last ? "Full" : `${growth}%`}</b></div>
       ${last ? `<p class="order">Final item: <b>the weather</b></p>` : ""}
-      <p class="hint">${this.key("factory")} Factory</p>`;
+      <p class="hint">${this.key("factory")} Factory ${this.device === "keys" ? "<kbd>M</kbd> Sound" : ""}</p>`;
   }
 
   title() {
@@ -132,14 +132,14 @@ export class Hud {
     const out = [["Left", 3], ["Right", 1], ["Back", 2]].map(([name, side]) => {
       const goods = sides[side].slice(0, 3);
       const rate = sides[side].reduce((sum, { rate }) => sum + rate, 0);
-      return `<div class="out"><b>${name}</b><span class="goods">${goods.map(({ product }) => productIcon(product)).join("")}</span><span class="what">${goods.length ? describe(goods[0].product) : "Nothing"}</span><b>${goods.length ? `${Math.round(rate * 60)}/min` : ""}</b></div>`;
+      return `<div class="out"><b>${name}</b><span class="goods">${goods.map(({ product }) => productIcon(product)).join("")}</span><span class="what${goods.length ? "" : " none"}">${goods.length ? describe(goods[0].product) : "Nothing"}</span><b>${goods.length ? `${Math.round(rate * 60)}/min` : ""}</b></div>`;
     });
     const desks = [builder.report.repair && "Mends hull", builder.report.dividend && "Pays growth"].filter(Boolean);
     const inside = top ? "" : `<p class="copies">Every copy of this factory changes with it.</p>`;
     return `<div class="desk">
       <header><p>${top ? "Factory floor" : "Inside a subsidiary"}</p><h2>${def.name}</h2>${inside}</header>
       <section><h4>Parts</h4>${rows.join("")}</section>
-      <section class="about"><h4>${PARTS[about].name}</h4><p>${PARTS[about].does}</p>${under?.part === "sub" ? `<p>${this.key("place")} on it with a belt in hand looks inside.</p>` : ""}</section>
+      <section class="about"><h4>${PARTS[about].name}</h4><p>${PARTS[about].does}</p>${under?.part === "sub" ? `<p>${this.key("place")} looks inside.</p>` : ""}</section>
       <section><h4>${top ? "Fired from the hull" : "Leaves this factory"}</h4>${out.join("")}${desks.length ? `<p class="desks">${desks.join(". ")}.</p>` : ""}</section>
       <footer>
         <p>${this.key("place")} place or drag</p><p>${this.key("remove")} lift out</p><p>${this.key("rotate")} turn</p><p>${this.key("cycle")} change part</p>

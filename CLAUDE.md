@@ -12,6 +12,7 @@ The vision and the current milestone are added to every session automatically. I
 - Run: `npm start`
 - Test: `npm test`
 - Bots: `tools/harness/play sim --bot mower --runs 20`
+- As a player gets it, in real time: `tools/harness/play smoke` (add the live link to check that instead)
 - Play as an agent: `tools/harness/play` (the `game-playtest` skill has the details)
 
 ## Creative freedom

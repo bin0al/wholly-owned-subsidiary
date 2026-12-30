@@ -1,15 +1,16 @@
 // One run of the game. Nothing here touches the browser: the view, the harness
 // and the bots all drive it through press, release, steer and tick.
 import { CREATURES } from "../data/creatures.js";
-import { CARD_PARTS, CORES, KINDS, LAYERS, PARTS } from "../data/parts.js";
+import { CARD_PARTS, CORES, LAYERS, PARTS } from "../data/parts.js";
 import { DOCK, FOLD_SCALE, FOLD_TICKS, GRID, GROWTH, HULL, LEVELS, MOWN_GROWTH, SCORES, SHOT, TICK } from "../data/tuning.js";
 import { createRng } from "./rng.js";
-import { Ground, BARE, GRASS, FLOWER, BUSH, FENCE } from "./ground.js";
+import { Ground, BARE, FLOWER, BUSH, FENCE } from "./ground.js";
 import { Factory, createDef, ration, at } from "./factory.js";
 import { Builder } from "./builder.js";
 import { describe, peel, rawCrate, raw } from "./product.js";
 import { isEdible, runSpawns, stepBolts, stepCreatures, near, spawn } from "./creatures.js";
-import { nearest, shoot, stepPatches, stepShots } from "./shots.js";
+import { shoot, stepPatches, stepShots } from "./shots.js";
+import { build } from "./bots.js";
 
 const STEER = { up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0] };
 const DIRECTION = { up: 0, right: 1, down: 2, left: 3 };
@@ -70,7 +71,7 @@ export class Game {
   emit(type, data = {}) {
     const event = { type, tick: this.tick, ...data };
     this.events.push(event);
-    if (["open", "fire", "mow", "swallow"].includes(type)) return;
+    if (["open", "fire", "mow", "swallow", "trial"].includes(type)) return;
     this.log.push(event);
     if (this.log.length > 30) this.log.shift();
   }
@@ -155,6 +156,19 @@ export class Game {
     this.setMode("build");
     this.builder = new Builder(this.defs, this.topId, this.pool);
     this.builder.hold(hand);
+    // A spare copy, fed a steady diet, so you can watch a line work before you rely on it.
+    this.trial = new Factory(this.defs, this.topId);
+    this.trialEnv = {
+      dock: (side, lane, product) => (this.emit("trial", { side, lane, product }), true),
+      sink: () => true,
+      spill() {},
+    };
+  }
+
+  runTrial() {
+    const { modeTicks, trial, trialEnv, tier } = this;
+    for (const [kind, every] of [["F", 40], ["P", 52], ["S", 66]]) if (modeTicks % every === 1) trial.feed(ration([kind, kind, kind, kind], tier), trialEnv);
+    trial.tick(trialEnv);
   }
 
   resume() {
@@ -408,6 +422,7 @@ export class Game {
       if (this.modeTicks >= FOLD_TICKS) this.openFactory();
       return;
     }
+    if (this.mode === "build") this.runTrial();
     if (this.mode !== "drive") return;
     this.tick++;
     this.stats.ticks++;
@@ -507,7 +522,10 @@ export class Game {
         this.growth = this.need;
         this.levelUp();
         if (this.mode === "folding") this.openFactory();
-        else this.choose(this.rng.int(3));
+        else {
+          this.choose(this.rng.int(3));
+          build(this, this.rng);
+        }
         this.resume();
       }
       this.growth = 0;
@@ -576,5 +594,3 @@ function starterFactory() {
   lay(4, 0, 2), lay(4, 1, 2, "repair");
   return def;
 }
-
-export { KINDS, GRASS };

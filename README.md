@@ -12,7 +12,8 @@ You are a lawnmower with ambitions and a factory on its back.
 | Remove | Right mouse button, or X | X |
 | Turn a part | R or mouse wheel | RT |
 | Change part | Q and E, or click it | LB and RB |
-| Go back to work | Tab or Esc | B or Start |
+| Go back to work | Tab or Esc | Y, B or Start |
+| Sound on or off | M | |
 
 Weapons fire by themselves.
 

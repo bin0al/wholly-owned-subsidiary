@@ -1,6 +1,23 @@
 // The half of the harness that lives in the page. Only loaded with ?harness.
+import { BOTS } from "../../src/sim/bots.js";
+import { createRng } from "../../src/sim/rng.js";
+import { Pilot } from "./pilot.js";
+
 export function startHarness({ game, view, hud, input, tick, draw }) {
+  const chance = createRng(game.seed + 99);
+  const pilot = window.fakePad && new Pilot(game, chance, window.fakePad);
   window.harness = {
+    // Lets a bot take the wheel, to reach a real mid-run state. With --pad it only has the gamepad.
+    bot(name, ticks) {
+      for (let i = 0; i < ticks && game.mode !== "won" && game.mode !== "dead"; i++) {
+        if (pilot) {
+          pilot.tick();
+          input.poll();
+        } else BOTS[name](game, chance);
+        tick();
+      }
+      hud.draw();
+    },
     step(ticks) {
       for (let i = 0; i < ticks; i++) {
         if (window.fakePad) input.poll();

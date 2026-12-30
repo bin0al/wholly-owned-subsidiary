@@ -1,7 +1,6 @@
 // Players that never get tired. They use the same commands a person does.
 import { createRng } from "./rng.js";
 import { GRID } from "../data/tuning.js";
-import { LAYERS } from "../data/parts.js";
 import { BARE, BUSH, FENCE } from "./ground.js";
 import { canSwallow, isEdible } from "./creatures.js";
 import { survey } from "./factory.js";
@@ -50,7 +49,7 @@ function pull(player, thing, cos, sin, weight) {
 }
 
 // Tries the new part on every cell of the top factory and keeps the best.
-function build(game, rng) {
+export function build(game, rng) {
   const { builder } = game;
   for (const part of Object.keys(game.pool)) {
     while (game.pool[part] > 0) {
@@ -104,5 +103,3 @@ export function playRun(Game, seed, botName, limit = 60 * 60 * 25) {
   }
   return { game, levels };
 }
-
-export { LAYERS };

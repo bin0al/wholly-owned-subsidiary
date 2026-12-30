@@ -85,9 +85,22 @@ export class Input {
     this.game.release(action);
   }
 
+  // When the game changes scene, whatever is still held was meant for the last one.
+  // It mustn't move a cursor, but it should carry on steering.
+  sync() {
+    if (this.scene === this.game.mode) return;
+    this.scene = this.game.mode;
+    for (const action of REPEATS) {
+      if (!this.down.has(action)) continue;
+      this.down.set(action, -Infinity);
+      if (this.scene === "drive") this.game.press(action);
+    }
+  }
+
   // Once per game tick: held keys repeat in menus, and the mouse can lead the way.
   tick() {
     const { game, mouse } = this;
+    this.sync();
     if (game.mode === "drive" && mouse.held) {
       const spot = this.view.groundAt(mouse.x, mouse.y);
       if (spot) game.steer(...unit(spot.x - game.player.x, spot.y - game.player.y));
@@ -114,6 +127,8 @@ export class Input {
     if (this.device !== "pad") return;
     if (this.game.mode === "drive") this.game.steer(tilt > 0.2 ? x : 0, tilt > 0.2 ? y : 0);
     else if (tilt > 0.55) now.add(Math.abs(x) > Math.abs(y) ? (x > 0 ? "right" : "left") : y > 0 ? "down" : "up");
+    if (this.game.mode !== this.padScene) for (const action of REPEATS) if (now.has(action)) this.pad.add(action);
+    this.padScene = this.game.mode;
     for (const action of now) if (!this.pad.has(action)) this.press(action);
     for (const action of this.pad) if (!now.has(action)) this.release(action);
     this.pad = now;

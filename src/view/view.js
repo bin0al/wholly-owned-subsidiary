@@ -48,6 +48,7 @@ export class View {
 
     this.bits = []; // loose scraps
     this.rings = [];
+    this.samples = []; // what a trial run would have fired
     this.recoil = new Map();
     this.roll = 0;
     this.time = 0;
@@ -57,6 +58,8 @@ export class View {
     this.zoom = 1;
     this.pointer = new THREE.Raycaster();
     this.follow = { x: 0, y: 0 };
+    this.ground = game.ground;
+    this.land.use(game.ground); // the first frame can come before the first tick
     this.resize();
     addEventListener("resize", () => this.resize());
     this.snap();
@@ -189,6 +192,7 @@ export class View {
     this.bits = this.bits.filter((bit) => bit.t > 0);
     for (const ring of this.rings) ring.t -= 1 / 60;
     this.rings = this.rings.filter((ring) => ring.t > 0);
+    this.samples = game.mode === "build" ? this.samples.filter((sample) => ++sample.age < 26) : [];
     for (const [key, value] of this.recoil) value > 1 ? this.recoil.set(key, value - 1) : this.recoil.delete(key);
     if (game.mode === "drive" && game.tick % 7 === 0) this.smoke();
   }
@@ -238,6 +242,10 @@ export class View {
       case "fire":
         this.recoil.set(event.side * 10 + (event.lane ?? 0), 8);
         this.burst(event.x, event.y, TRAY * game.half, INK.steel, 2, 1.5, 0.12);
+        break;
+      case "trial":
+        this.recoil.set(event.side * 10, 8);
+        this.samples.push({ ...event, age: 0 });
         break;
       case "open": {
         const wide = event.mass ** 0.3;
@@ -300,7 +308,7 @@ export class View {
   drawHull() {
     const { game } = this;
     this.drawVehicle(this.hullPose(), game.mouth / game.half, 1);
-    this.factory.drawFactory(game.factory, this.gridPose());
+    this.factory.drawFactory(game.mode === "build" ? game.trial : game.factory, this.gridPose());
     // A nozzle wherever a line leaves the hull.
     const hull = this.hullPose();
     for (const cell of game.factory.cells) {
@@ -313,6 +321,16 @@ export class View {
         const [x, z] = d === 1 ? [-along, 1 - kick] : d === 3 ? [-along, -1 + kick] : [-1 + kick, along];
         this.machine.nozzle.add(within(hull, x, 0.72, z, (d * Math.PI) / 2, 1));
       }
+    }
+  }
+
+  drawSamples() {
+    const hull = this.hullPose();
+    for (const { side, lane, product, age } of this.samples) {
+      const along = (lane - 2) * CELL;
+      const out = 1.32 + age * 0.03;
+      const [x, z] = side === 1 ? [-along, out] : side === 3 ? [-along, -out] : [-out, along];
+      this.factory.drawProduct(product, hull, x, 0.66, z, 0, 0.27 * Math.min(1, (26 - age) / 8), 0);
     }
   }
 
@@ -390,6 +408,7 @@ export class View {
   drawEditor() {
     const { game, factory } = this;
     const { builder } = game;
+    this.drawSamples();
     const matrix = this.editPose();
     const { cell, hand } = builder;
     const lift = cell ? (cell.part === "belt" ? 0.12 : 0.72) : 0.05;
