@@ -177,6 +177,13 @@ export class Game {
     this.setMode("build");
     this.builder = new Builder(this.defs, this.topId, this.pool);
     this.builder.hold(hand);
+    if (hand !== "belt") {
+      // Start over a plain belt, not over a machine you might fear for.
+      const far = (index) => Math.abs((index % GRID) - 2) + Math.abs(Math.floor(index / GRID) - 2);
+      const spots = this.builder.def.cells.flatMap((cell, index) => (cell?.part === "belt" ? [index] : []));
+      const [spot] = spots.sort((a, b) => far(a) - far(b));
+      if (spot !== undefined) this.builder.setCursor(spot % GRID, Math.floor(spot / GRID));
+    }
     // A spare copy, fed a steady diet, so you can watch a line work before you rely on it.
     this.trial = new Factory(this.defs, this.topId);
     this.trialEnv = {

@@ -90,6 +90,8 @@ kbd { display: inline-block; font: 800 0.8rem var(--plain); border: var(--rule);
 .what.none { color: var(--faint); }
 .out b:last-child { text-align: right; }
 .desks { font-size: 0.9rem; padding-top: 0.35rem; }
+.made p { display: grid; grid-template-columns: 1.9rem 4.8rem 1fr; align-items: center; font-size: 0.85rem; }
+.made .icon { width: 1.4rem; height: 1.4rem; }
 .desk footer { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem 0.8rem; font-size: 0.9rem; border-top: 1px solid; padding-top: 0.7rem; }
 .desk footer .again { grid-column: 1 / -1; }
 .desk footer .go { grid-column: 1 / -1; background: var(--ink); color: var(--paper); padding: 0.6rem 0.8rem; }

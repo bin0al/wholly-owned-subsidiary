@@ -1,7 +1,7 @@
 // The paperwork: every bit of text on screen. Rewritten only when it changes.
 import { GROUND, HULL, LEVELS, FOLD_TICKS } from "../data/tuning.js";
 import { PARTS } from "../data/parts.js";
-import { describe } from "../sim/product.js";
+import { describe, raw } from "../sim/product.js";
 import { isEdible } from "../sim/creatures.js";
 import { partIcon, productIcon, example } from "./icons.js";
 
@@ -19,6 +19,11 @@ const MEMOS = [
   "A reminder that nature is a competitor.",
   "You are now too large for the shed. The shed has been processed.",
 ];
+
+const LAST = {
+  1: "One more bar and we merge. You may feel some pressure.",
+  2: "There is one item left on the menu. It has seen you.",
+};
 
 const list = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 const plural = (name) => (/(s|Woodland)$/.test(name) ? name : name === "Goose" ? "Geese" : name === "Local Thunderstorm" ? "Local Thunderstorms" : `${name}s`);
@@ -38,7 +43,11 @@ export class Hud {
     this.written = new Map();
     this.root.addEventListener("click", (event) => this.click(event));
     this.root.addEventListener("pointermove", (event) => {
-      const card = event.target.closest("[data-card]");
+      // Cards turning up under a mouse that's lying still don't count as pointing.
+      const spot = `${event.clientX} ${event.clientY}`;
+      const moved = this.spot && this.spot !== spot;
+      this.spot = spot;
+      const card = moved && event.target.closest("[data-card]");
       if (card && game.mode === "pick") game.menu = Number(card.dataset.card);
     });
   }
@@ -143,7 +152,7 @@ export class Hud {
       return `<button class="card ${i === game.menu ? "on" : ""}" data-do="card" data-value="${i}" data-card="${i}">
         ${partIcon(part)}<h3>${name}</h3><p>${does}</p><div class="shows">${shows}</div></button>`;
     });
-    const news = game.news.length ? `<p class="news"><b>${list(game.news.map(plural))}</b> ${game.news.length > 1 || !/land$/.test(game.news[0]) ? "have" : "has"} been reclassified as produce.</p>` : `<p class="news">${MEMOS[(game.level + game.tier) % MEMOS.length]}</p>`;
+    const news = game.news.length ? `<p class="news"><b>${list(game.news.map(plural))}</b> ${game.news.length > 1 || !/land$/.test(game.news[0]) ? "have" : "has"} been reclassified as produce.</p>` : `<p class="news">${game.level === LEVELS ? LAST[game.tier] : MEMOS[(game.level + game.tier) % MEMOS.length]}</p>`;
     return `<div class="picks"><h1>Level ${game.level}</h1>${news}<div class="cards">${cards.join("")}</div>
       <p class="keys">${this.key("place")} Take it</p></div>`;
   }
@@ -163,7 +172,7 @@ export class Hud {
     const out = [["Left", 3], ["Right", 1], ["Back", 2]].map(([name, side]) => {
       const goods = sides[side].slice(0, 2);
       const rate = sides[side].reduce((sum, { rate }) => sum + rate, 0);
-      return `<div class="out"><b>${name}</b><span class="goods">${goods.map(({ product }) => productIcon(product)).join("")}</span><span class="what${goods.length ? "" : " none"}">${goods.length ? describe(goods[0].product) : "Nothing"}</span><b>${goods.length ? `${Math.round(rate * 60)}/min` : ""}</b></div>`;
+      return `<div class="out"><b>${name}</b><span class="goods">${goods.map(({ product }) => productIcon(product)).join("")}</span><span class="what${goods.length ? "" : " none"}">${goods.length ? goods.map(({ product }) => describe(product, 4 - goods.length)).join(", ") : "Nothing"}</span><b>${goods.length ? `${Math.round(rate * 60)}/min` : ""}</b></div>`;
     });
     const { repair, dividend } = builder.report;
     const game = this.game;
@@ -175,6 +184,7 @@ export class Hud {
       <section class="${rows.length > 8 ? "many" : ""}"><h4>Parts</h4>${rows.join("")}</section>
       <section class="about"><h4>${PARTS[about].name}</h4><p>${about === "sub" && !builder.fits(builder.hand) ? "A company may not own itself. Legal has checked." : PARTS[about].does}</p>${under?.part === "sub" ? `<p>${this.key("place")} looks inside.</p>` : ""}</section>
       <section><h4 class="two"><span>${top ? "Fired from the hull" : "Leaves this factory"}</span><span>At most</span></h4>${out.join("")}${desks.map((line) => `<p class="desks">${line}</p>`).join("")}</section>
+      ${top && rows.length <= 8 ? `<section class="made"><h4>Ingredients</h4>${[["F", "Fibre", "Grass, shrubs, trees"], ["P", "Protein", "Animals"], ["S", "Sugar", "Flowers, wasps, weather"]].map(([kind, name, from]) => `<p>${productIcon(raw(kind))}<b>${name}</b><span>${from}</span></p>`).join("")}</section>` : ""}
       <footer>
         <p>${this.key("place")} place or drag</p><p>${this.key("remove")} lift out</p><p>${this.key("rotate")} turn</p><p>${this.key("cycle")} change part</p>${top && game.returnable ? `<p class="again">${this.key("back")} back to the offers</p>` : ""}
         <button class="go" data-do="press" data-value="${top ? "factory" : "back"}">${this.key(top ? "factory" : "back")} ${top ? "Back to work" : "Back out"}</button>

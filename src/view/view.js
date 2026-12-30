@@ -135,8 +135,12 @@ export class View {
     // The title label sits on the left, so the machine sits on the right.
     const x = player.x + (game.mode === "title" ? -1.7 * Math.min(1.8, this.camera.aspect) * 0.55 : Math.cos(player.a) * player.v * 0.32);
     const z = player.y + (game.mode === "title" ? -0.6 : Math.sin(player.a) * player.v * 0.32);
-    this.follow.x += (x - this.follow.x) * 0.08;
-    this.follow.y += (z - this.follow.y) * 0.08;
+    // Near the edge the machine leaves the middle of the screen, so there's less nothing to look at.
+    const { size } = game.ground;
+    const wide = Math.min(size / 2, distance * 0.27 * this.camera.aspect * 0.62);
+    const deep = Math.min(size / 2, distance * 0.27 * 0.7);
+    this.follow.x += (Math.max(wide, Math.min(size - wide, x)) - this.follow.x) * 0.08;
+    this.follow.y += (Math.max(deep, Math.min(size - deep, z)) - this.follow.y) * 0.08;
     const target = new THREE.Vector3(this.follow.x, 0, this.follow.y);
     eye.set(target.x, Math.sin(PITCH) * distance, target.z + Math.cos(PITCH) * distance);
     gaze.setFromRotationMatrix(look.lookAt(eye, target, new THREE.Vector3(0, 0, -1)));
@@ -351,7 +355,10 @@ export class View {
   drawHull() {
     const { game } = this;
     this.drawVehicle(this.hullPose(), game.mouth / game.half, 1);
+    // Inside a subsidiary, the parent's crates would only be in the way.
+    this.factory.quiet = game.mode === "build" ? game.builder.path.length - 1 : 0;
     this.factory.drawFactory(game.mode === "build" ? game.trial : game.factory, this.gridPose());
+    this.factory.quiet = 0;
     // A nozzle wherever a line leaves the hull.
     const hull = this.hullPose();
     for (const cell of game.factory.cells) {
@@ -489,7 +496,7 @@ export class View {
       const lift = (kind.air ? 0.7 : 0) + creature.lift;
       this.creatures[looks].add(pose(x, lift + bob * r, y, creature.a + wind + (still ? 0 : Math.sin(pace) * 0.07), r, r * crouch * (1 + bob * 0.4), r), accent, tint, strength);
       if (still) this.effects.ice.add(pose(x, 0, y, creature.id, r * 1.05), LAYERS.ice.ink, null);
-      if (canSwallow(game, creature) && !(kind.home < game.tier && r < 0.3)) this.factory.swarms.tag.add(pose(x, lift + r * (looks === "goose" ? 2.9 : 1.9) + 0.15 + bob * 0.4, y, Math.PI / 2, 0.75 + r * 0.35));
+      if (canSwallow(game, creature)) this.factory.swarms.tag.add(pose(x, lift + r * (looks === "goose" ? 2.9 : 1.9) + 0.15 + bob * 0.4, y, Math.PI / 2, kind.home < game.tier ? 0.55 : 0.75 + r * 0.35));
       else if (!edible) this.drawHealth(creature, lift + r * (looks === "goose" ? 2.9 : 1.9) + 0.35);
     }
   }

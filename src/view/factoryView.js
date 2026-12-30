@@ -19,6 +19,7 @@ export class FactoryView {
       const tiny = ["layer", "coreF", "coreP", "coreS", "chevron"].includes(name);
       this.swarms[name] = new Swarm(scene, make(), most[name] || 90, { outlined: !tiny && name !== "belt", shadow: !["belt", "plate", "chevron"].includes(name) });
     }
+    this.quiet = 0; // how many of the outermost factories are drawn without their goods
     this.frames = new Map(); // where each factory was last drawn, for the editor
   }
 
@@ -50,13 +51,13 @@ export class FactoryView {
         const stamp = cell.worked > 0 ? 1 - Math.sin((cell.worked / 10) * Math.PI) * 0.22 : 1;
         swarms[part].add(within(matrix, x, 0, z, part === "bridge" ? 0 : a, 1, stamp, 1, here));
       }
-      this.drawItems(cell, matrix, x, z, depth);
+      if (depth >= this.quiet) this.drawItems(cell, matrix, x, z, depth);
     }
     KINDS.forEach((kind) => {
       const lane = CORES[kind].chute - middle;
       swarms.chute.add(within(matrix, middle + 0.72, 0, lane, 0, 1, 1, 1, here), CORES[kind].ink);
       const { queue } = factory.chutes[kind];
-      if (depth < 2) queue.forEach((product, i) => this.drawProduct(product, matrix, middle + 0.76, 0.2 + i * 0.16, lane, 0, 0.42, depth + 1));
+      if (depth < 2 && depth >= this.quiet) queue.forEach((product, i) => this.drawProduct(product, matrix, middle + 0.76, 0.2 + i * 0.16, lane, 0, 0.42, depth + 1));
     });
   }
 
