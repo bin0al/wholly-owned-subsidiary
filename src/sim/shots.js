@@ -2,8 +2,8 @@
 // flies and what happens when it opens. Then the rest carries on.
 import { LAYERS, CORES } from "../data/parts.js";
 import { SHOT, TICK } from "../data/tuning.js";
-import { hitDamage } from "./product.js";
-import { near, isEdible, isTarget } from "./creatures.js";
+import { hitDamage, unpack } from "./product.js";
+import { near, isEdible, isHidden, isTarget } from "./creatures.js";
 
 const MOST = 420;
 const wide = (mass) => mass ** 0.3; // effects grow with what's inside, but gently
@@ -57,10 +57,10 @@ export function stepShots(game) {
 function strike(game, shot) {
   const size = SHOT.radius * wide(shot.product.mass);
   for (const creature of near(game, shot.x, shot.y, size + 1.3)) {
-    if (creature.id === shot.skip || isEdible(game, creature) || creature.kind.boss) continue;
+    if (creature.id === shot.skip || (creature.flow ? creature.state === "dry" : isEdible(game, creature)) || creature.boss || isHidden(creature)) continue;
     if (Math.hypot(creature.x - shot.x, creature.y - shot.y) < creature.r + size) return creature;
   }
-  const storm = game.creatures.find((creature) => creature.kind.boss);
+  const storm = game.creatures.find((creature) => creature.boss);
   if (storm && storm.id !== shot.skip && isTarget(game, storm) && Math.hypot(storm.x - shot.x, storm.y - shot.y) < storm.r * 0.6) return storm;
   return null;
 }
@@ -103,10 +103,17 @@ function open(game, shot, target) {
   }
   if (effect.freeze) {
     for (const creature of near(game, x, y, effect.freeze.radius * size + 1)) {
-      if (creature.kind.boss || isEdible(game, creature) || Math.hypot(creature.x - x, creature.y - y) > effect.freeze.radius * size + creature.r) continue;
+      if (creature.boss || isHidden(creature) || (isEdible(game, creature) && !creature.flow) || Math.hypot(creature.x - x, creature.y - y) > effect.freeze.radius * size + creature.r) continue;
       creature.frozen = effect.freeze.seconds;
       creature.lift = 0;
     }
+  }
+  if (effect.shop) {
+    const { every, seconds, reach } = effect.shop;
+    // Closing down early sells nothing: whatever's left goes out of the door at once.
+    if (game.shops.length >= 40) close(game, game.shops.shift());
+    game.shops.push({ id: game.nextId++, x, y, stock: [...(unpack(product.inner) || [product.inner])], every, reach, t: seconds, wait: 0.12, power: shot.power, depth: shot.depth + 1, kind: product.kind, a: angle });
+    return;
   }
   if (effect.split) {
     const { count, spread, damage } = effect.split;
@@ -122,7 +129,7 @@ function open(game, shot, target) {
 }
 
 function shove(creature, dx, dy, push) {
-  if (creature.kind.boss) return;
+  if (creature.boss || creature.kind.bulk) return;
   const weight = Math.max(0.6, creature.kind.r * 1.6);
   creature.kx += (dx * push) / weight;
   creature.ky += (dy * push) / weight;
@@ -133,7 +140,7 @@ export function nearest(game, x, y, range, skip = 0) {
   let bestFar = range;
   for (const creature of near(game, x, y, range)) {
     if (creature.id === skip || !isTarget(game, creature)) continue;
-    const far = Math.hypot(creature.x - x, creature.y - y) + (creature.kind.boss ? 6 : 0);
+    const far = Math.hypot(creature.x - x, creature.y - y) + (creature.boss ? 6 : creature.flow ? 3 : 0);
     if (far < bestFar) [best, bestFar] = [creature, far];
   }
   return best;
@@ -154,9 +161,37 @@ export function stepPatches(game) {
   for (const patch of game.patches) {
     patch.t -= TICK;
     for (const creature of near(game, patch.x, patch.y, patch.r + 1)) {
-      if (creature.kind.air || creature.lift > 0.5 || isEdible(game, creature)) continue;
+      if (creature.kind.air || creature.lift > 0.5 || creature.flow || isHidden(creature) || isEdible(game, creature)) continue;
       if (Math.hypot(creature.x - patch.x, creature.y - patch.y) < patch.r + creature.r * 0.5) game.damage(creature, patch.dps * TICK, true);
     }
   }
   game.patches = game.patches.filter((patch) => patch.t > 0);
+}
+
+// Stalls sell what they were stocked with, one thing at a time, to whoever's nearest.
+export function stepShops(game) {
+  for (const shop of game.shops) {
+    shop.t -= TICK;
+    shop.wait -= TICK;
+    if (shop.sold) shop.sold--;
+    if (shop.t <= 0) {
+      close(game, shop);
+      continue;
+    }
+    if (shop.wait > 0 || !shop.stock.length) continue;
+    const customer = nearest(game, shop.x, shop.y, shop.reach);
+    if (!customer) continue;
+    shop.wait = shop.every;
+    shop.sold = 8;
+    sell(game, shop, shop.stock.shift(), Math.atan2(customer.y - shop.y, customer.x - shop.x));
+    if (!shop.stock.length) shop.t = Math.min(shop.t, 0.5);
+  }
+  game.shops = game.shops.filter((shop) => shop.t > 0);
+}
+
+const sell = (game, shop, product, angle) => shoot(game, product, shop.x, shop.y, angle, { power: shop.power, reach: 0.8, depth: shop.depth });
+
+function close(game, shop) {
+  shop.stock.forEach((product, i) => sell(game, shop, product, shop.a + (i / shop.stock.length) * Math.PI * 2));
+  shop.stock = [];
 }

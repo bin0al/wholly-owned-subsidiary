@@ -10,7 +10,7 @@ const BUTTONS = {
   keys: { place: "Space", back: "Esc", remove: "X", rotate: "R", cycle: "Q E", factory: "Tab", move: "WASD" },
   pad: { place: "A", back: "B", remove: "X", rotate: "RT", cycle: "LB RB", factory: "Y", move: "Stick" },
 };
-const HULLS = { 1: "Ride-on", 2: "Combine" };
+const HULLS = { 1: "Ride-on", 2: "Combine", 3: "Conglomerate" };
 const MEMOS = [
   "Thank you for growing with us.",
   "This is not a promotion. Please keep driving.",
@@ -20,10 +20,14 @@ const MEMOS = [
   "A reminder that nature is a competitor.",
   "You are now too large for the shed. The shed has been processed.",
 ];
+const FLOORS = ["Factory floor", "Inside a subsidiary", "Inside a subsidiary of a subsidiary"];
+// What has to be eaten to finish each size class, once there's nothing left to grow into.
+const COURSE = { 2: "The weather", 3: "The river" };
 
 const LAST = {
   1: "One more bar and we merge. You may feel some pressure.",
   2: "There is one item left on the menu. It will need shooting down.",
+  3: "Start the river at the wet end and work back to the spring.",
 };
 
 const list = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
@@ -36,7 +40,7 @@ export class Hud {
     this.sound = sound;
     this.device = "keys";
     this.root = document.querySelector("#hud");
-    this.root.innerHTML = `<div class="alarm"></div><div class="pointer" hidden><i></i><b>The weather</b></div><div class="label"></div><div class="screen"></div>`;
+    this.root.innerHTML = `<div class="alarm"></div><div class="pointer" hidden><i></i><b></b></div><div class="label"></div><div class="screen"></div>`;
     this.alarm = this.root.querySelector(".alarm");
     this.pointer = this.root.querySelector(".pointer");
     this.label = this.root.querySelector(".label");
@@ -121,14 +125,22 @@ export class Hud {
     if (game.mode === "pick" && this.dealt === game.cards) for (const canvas of this.screen.querySelectorAll("canvas")) this.demos[canvas.dataset.demo].paint(canvas);
   }
 
+  // The last thing on the menu, once you've grown enough to eat it.
+  get lastCourse() {
+    const { game } = this;
+    const last = game.river ? game.river.end : game.creatures.find((creature) => creature.boss);
+    return last && isEdible(game, last) ? last : null;
+  }
+
   // The last thing on the menu, when it's off the edge of the screen.
   point() {
     const { game } = this;
-    const prey = game.mode === "drive" && game.creatures.find((creature) => creature.kind.boss && isEdible(game, creature));
+    const prey = game.mode === "drive" && this.lastCourse;
     const spot = prey && this.view.onScreen(prey.x, 2, prey.y);
     const far = spot ? Math.max(Math.abs(spot.x), Math.abs(spot.y)) : 0;
     this.pointer.hidden = far < 1.1;
     if (far < 1.1) return;
+    this.write(this.pointer.lastChild, prey.flow ? "The wet end" : COURSE[2]);
     const off = far / 0.86;
     this.pointer.style.left = `${50 + (spot.x / off) * 50}%`;
     this.pointer.style.top = `${50 - (spot.y / off) * 50}%`;
@@ -141,14 +153,15 @@ export class Hud {
     const need = game.need;
     const growth = need === Infinity ? 100 : Math.min(100, Math.floor((game.growth / need) * 100));
     const last = need === Infinity;
-    const prey = last ? game.creatures.find((creature) => creature.kind.boss) : undefined;
+    const prey = last ? this.lastCourse : null;
     const left = prey?.left ?? prey?.kind.helpings;
+    const order = prey?.flow ? `${Math.ceil((game.river.nodes.length / game.river.whole) * 100)}% left` : left ? `${left} ${left > 1 ? "helpings" : "helping"}, ${prey.state === "sunk" ? "served" : "aloft"}` : "";
     return `
       <h2>Harvest Facts</h2>
       <p class="serving"><span>${HULLS[game.tier]}</span><span>Level ${game.level} of ${LEVELS}</span></p>
       <div class="row hull ${hull < 35 ? "low" : ""}"><b>Hull</b><i><u style="width:${hull}%"></u></i><b>${hull}%</b>${this.claim ? `<span class="claim">${this.claim.by} −${Math.round(this.claim.amount)}%</span>` : ""}</div>
       <div class="row"><b>${game.level === LEVELS && !last ? "Merger" : "Growth"}</b><i><u style="width:${growth}%"></u></i><b>${last ? "Full" : `${growth}%`}</b></div>
-      ${last ? `<p class="order"><b>The weather</b><span>${left ? `${left} ${left > 1 ? "helpings" : "helping"}, ${prey.state === "sunk" ? "served" : "aloft"}` : ""}</span></p>` : ""}
+      ${last ? `<p class="order"><b>${COURSE[game.tier]}</b><span>${order}</span></p>` : ""}
       <p class="hint">${this.key("factory")} Factory ${this.device === "keys" ? "<kbd>M</kbd> Sound" : ""}</p>`;
   }
 
@@ -187,7 +200,8 @@ export class Hud {
     });
     const under = builder.cell;
     const about = under && under.part !== "belt" && builder.hand === "belt" ? under.part : builder.hand.split(":")[0];
-    const { sides } = builder.report;
+    const sides = top ? builder.report.fired : builder.report.sides;
+    const post = top ? 0 : builder.report.posted.flatMap((list) => list || []).reduce((sum, { rate }) => sum + rate, 0);
     const out = [["Left", 3], ["Right", 1], ["Back", 2]].map(([name, side]) => {
       const goods = sides[side].slice(0, 2);
       const rate = sides[side].reduce((sum, { rate }) => sum + rate, 0);
@@ -196,10 +210,12 @@ export class Hud {
     const { repair, dividend } = builder.report;
     const game = this.game;
     const each = (kind, rate, whole) => (top && whole < Infinity ? `, up to ${Math.max(1, Math.round((game.worth(kind, rate * 60) / whole) * 100))}% a minute` : "");
-    const desks = [repair && `Mends hull${each("repair", repair, HULL.hp)}`, dividend ? `Pays growth${each("dividend", dividend, game.need)}` : def.cells.some((cell) => cell?.part === "dividend") && "Pays growth for whatever gets stuck"].filter(Boolean);
-    const inside = top ? "" : `<p class="copies">Every copy of this factory changes with it.</p>`;
+    const desks = [repair && `Mends hull${each("repair", repair, HULL.hp)}`, dividend ? `Pays growth${each("dividend", dividend, game.need)}` : def.cells.some((cell) => cell?.part === "dividend") && "Pays growth for whatever gets stuck", post && `Posts ${Math.round(post * 60)}/min straight out of the hull`].filter(Boolean);
+    // Where you are, from the hull inward.
+    const trail = builder.path.slice(0, -1).map((id) => defs[id].name).join(" › ");
+    const inside = top ? "" : `<p class="copies">In ${trail}. Every copy changes with it.</p>`;
     return `<div class="desk">
-      <header><p>${top ? "Factory floor" : "Inside a subsidiary"}</p><h2>${def.name}</h2>${inside}</header>
+      <header><p>${FLOORS[builder.path.length - 1]}</p><h2>${def.name}</h2>${inside}</header>
       <section class="${rows.length > 8 ? "many" : ""}"><h4>Parts</h4>${rows.join("")}</section>
       <section class="about"><h4>${PARTS[about].name}</h4><p>${about === "sub" && !builder.fits(builder.hand) ? "A company may not own itself. Legal has checked." : PARTS[about].does}</p>${under?.part === "sub" ? `<p>${this.key("place")} looks inside.</p>` : ""}</section>
       <section><h4 class="two"><span>${top ? "Fired from the hull" : "Leaves this factory"}</span><span>At most</span></h4>${out.join("")}${desks.map((line) => `<p class="desks">${line}</p>`).join("")}</section>
@@ -227,13 +243,14 @@ export class Hud {
     const { game } = this;
     const { stats } = game;
     const won = game.mode === "won";
+    const river = game.killer === "River" ? "The River" : `A ${game.killer}`;
     const eaten = Object.entries(stats.eaten).sort((a, b) => b[1] - a[1]);
     const best = Object.values(stats.fired).sort((a, b) => b.count * b.product.price - a.count * a.product.price)[0];
     const time = `${Math.floor(stats.ticks / 3600)}:${String(Math.floor(stats.ticks / 60) % 60).padStart(2, "0")}`;
     const row = (name, value) => `<div class="fact"><span>${name}</span><b>${value}</b></div>`;
     return `<div class="notice wide">
-      <h1>${won ? "You have eaten the weather" : "Liquidated"}</h1>
-      <p>${won ? "It tasted of sugar. Forecasts have been discontinued." : `A ${game.killer} has acquired a controlling interest in your hull.`}</p>
+      <h1>${won ? "You have drunk the river" : "Liquidated"}</h1>
+      <p>${won ? "All of it, back to the spring. The map is being reprinted without it." : `${river} has acquired a controlling interest in your hull.`}</p>
       ${row("Time trading", time)}
       ${row("Reached", `${HULLS[game.tier]}, level ${game.level}`)}
       ${row(`${GROUND[game.tier].name}, left bare`, `${Math.round(stats.bare * 100)}%`)}

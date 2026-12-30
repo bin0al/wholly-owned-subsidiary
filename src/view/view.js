@@ -2,13 +2,14 @@
 import * as THREE from "three";
 import { LAYERS, CORES } from "../data/parts.js";
 import { CREATURES } from "../data/creatures.js";
-import { FOLD_SCALE, FOLD_TICKS, GRID } from "../data/tuning.js";
-import { isEdible, canSwallow, isTarget } from "../sim/creatures.js";
+import { FOLD_SCALE, FOLD_TICKS, GRID, HILL, SURGE } from "../data/tuning.js";
+import { isEdible, canSwallow, isHidden } from "../sim/creatures.js";
 import { at } from "../sim/factory.js";
 import { INK, Swarm, finishSwarms, inkMaterial, outline, pose, uniforms, within } from "./ink.js";
-import { NATURAL, creatures, effects, machine } from "./models.js";
+import { NATURAL, creatures, effects, flora, machine } from "./models.js";
 import { FactoryView } from "./factoryView.js";
 import { Land } from "./land.js";
+import { Water } from "./water.js";
 
 const FOV = 30;
 const PITCH = 0.98; // how far down the camera looks while driving
@@ -34,17 +35,19 @@ export class View {
     this.scene.add(this.sun, this.sun.target);
 
     this.land = new Land(this.scene);
+    this.water = new Water(this.scene);
+    this.spring = new Swarm(this.scene, flora.spring(), 1);
     this.factory = new FactoryView(this.scene);
     this.creatures = {};
     for (const [name, make] of Object.entries(creatures)) {
-      if (name === "storm") this.creatures[name] = new Swarm(this.scene, make(), 3, { material: inkMaterial({ screen: 0.52 }), outlined: false });
+      if (name === "storm") this.creatures[name] = new Swarm(this.scene, make(), 14, { material: inkMaterial({ screen: 0.52 }), outlined: false });
       else this.creatures[name] = new Swarm(this.scene, make(), 80);
     }
     this.machine = {};
     for (const [name, make] of Object.entries(machine)) this.machine[name] = new Swarm(this.scene, make(), 40);
     this.effects = {};
-    const most = { bit: 1400, puff: 200, ring: 160, disc: 260, flame: 420, ice: 90, bolt: 12 };
-    for (const [name, make] of Object.entries(effects)) this.effects[name] = new Swarm(this.scene, make(), most[name], { outlined: name === "ice" || name === "bolt", shadow: name === "puff" });
+    const most = { bit: 1400, puff: 200, ring: 160, disc: 260, flame: 420, ice: 90, bolt: 12, stall: 40 };
+    for (const [name, make] of Object.entries(effects)) this.effects[name] = new Swarm(this.scene, make(), most[name], { outlined: ["ice", "bolt", "stall"].includes(name), shadow: ["puff", "stall"].includes(name) });
 
     this.bits = []; // loose scraps
     this.rings = [];
@@ -58,6 +61,7 @@ export class View {
     this.roll = 0;
     this.time = 0;
     this.shake = 0;
+    this.near = 36; // how far the camera is from what it's looking at
     this.eye = new THREE.Vector3();
     this.gaze = new THREE.Quaternion();
     this.zoom = 1;
@@ -154,7 +158,8 @@ export class View {
     this.follow.x = this.game.player.x;
     this.follow.y = this.game.player.y;
     for (let i = 0; i < 90; i++) this.wish();
-    const { eye, gaze } = this.wish();
+    const { eye, gaze, near } = this.wish();
+    this.near = near;
     this.eye.copy(eye);
     this.gaze.copy(gaze);
   }
@@ -179,10 +184,11 @@ export class View {
     }
     this.roll += game.player.v / 60;
     for (const event of events) this.react(event);
-    const { eye, gaze } = this.wish();
+    const { eye, gaze, near } = this.wish();
     const pace = game.mode === "folding" ? 0.022 : game.mode === "build" ? 0.2 : 0.11;
     this.eye.lerp(eye, pace);
     this.gaze.slerp(gaze, pace);
+    this.near += (near - this.near) * pace;
     this.settling = this.eye.distanceTo(eye) > eye.y * 0.004;
     this.shake *= 0.86;
     this.bits.forEach(fall);
@@ -222,6 +228,12 @@ export class View {
       if (!wanted.has(key) && out < 0.05) barrels.delete(key);
       else barrels.set(key, out + ((wanted.has(key) ? 1 : 0) - out) * 0.22);
     }
+  }
+
+  // Direct mail leaves by whichever hatch is next: it only opens for the moment.
+  flap({ side, lane }) {
+    const key = `${this.shown.defId} ${side} ${lane}`;
+    this.barrels.set(key, Math.max(this.barrels.get(key) || 0, 0.85));
   }
 
   // `edge` is how far from the middle the hull's side is, in cells.
@@ -317,10 +329,12 @@ export class View {
         break;
       case "fire":
         this.recoil.set(event.side * 10 + (event.lane ?? 0), 8);
+        this.flap(event);
         this.burst(event.x, event.y, TRAY * game.half, INK.steel, 2, 1.5, 0.12);
         break;
       case "trial":
         this.recoil.set(event.side * 10 + event.lane, 8);
+        this.flap(event);
         this.samples.push({ ...event, age: 0 });
         break;
       case "open": {
@@ -360,6 +374,39 @@ export class View {
       case "level":
         this.ring(game.player.x, game.player.y, 7, INK.paper, 0.6);
         break;
+      case "wake":
+        this.shake = Math.max(this.shake, 0.7);
+        this.burst(event.x, event.y, 1.5, [0x8a6a48, INK.lushDark, INK.lush], 34, 7, 0.3);
+        break;
+      case "slam":
+        this.shake = Math.max(this.shake, 0.8);
+        this.ring(event.x, event.y, event.r * 1.1, INK.paper, 0.4);
+        for (let i = 0; i < 12; i++) this.burst(event.x + Math.cos(i * 0.52) * event.r * 0.8, event.y + Math.sin(i * 0.52) * event.r * 0.8, 0.2, [0x8a6a48, INK.lushDark], 3, 4, 0.24);
+        break;
+      case "erupt":
+        this.shake = Math.max(this.shake, 0.2);
+        this.burst(event.x, event.y, 0.3, [0x8a6a48, 0x6d4e30, INK.lushDark], 14, 6, 0.24);
+        break;
+      case "uproot":
+        if (this.chance() < 0.5) this.burst(event.x, event.y, 0.4, [0x7a5a3c, CORES.F.ink], 3, 3.5, 0.18);
+        break;
+      case "dry":
+        this.burst(event.x, event.y, 0.4, [INK.paper, 0x57b7b4], 16, 5, 0.24);
+        break;
+      case "surge":
+        this.shake = Math.max(this.shake, 0.7);
+        this.ring(event.x, event.y, event.r * 1.15, INK.paper, 0.4);
+        this.burst(event.x, event.y, 0.8, [0x2f9aa3, 0x57b7b4, INK.paper], 40, 10, 0.32);
+        break;
+      case "ebb":
+        this.ring(event.x, event.y, 3, 0x57b7b4, 0.3);
+        this.burst(event.x, event.y, 0.6, [INK.paper, 0x57b7b4], 18, 6, 0.24);
+        break;
+      case "drink":
+        this.shake = Math.max(this.shake, 0.18);
+        this.burst(event.x, event.y, 0.6, [0x2f9aa3, 0x57b7b4, INK.paper], 14, 7, 0.26);
+        this.ring(event.x, event.y, 2.6, INK.paper, 0.26);
+        break;
       case "won":
         this.shake = 1;
         this.burst(game.player.x, game.player.y, 1.5, [0xb8c2d2, INK.paper, LAYERS.fizz.ink], 60, 11, 0.4);
@@ -371,7 +418,7 @@ export class View {
     const { camera } = this;
     camera.position.copy(this.eye);
     camera.quaternion.copy(this.gaze);
-    camera.near = this.game.mode === "build" ? 0.05 : 1;
+    camera.near = this.game.mode === "build" ? Math.min(1, this.near * 0.3) : 1;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
   }
@@ -386,11 +433,12 @@ export class View {
     }
     const close = game.mode === "build";
     camera.updateMatrixWorld();
-    this.sun.target.position.set(player.x, 0, player.y);
-    this.sun.position.set(player.x - 14, 32, player.y - 13);
+    this.lightUp(player);
     outline.width.value = close ? 0.0026 : 0.0017;
 
     const seen = this.eye.y * 0.36 + 4;
+    this.water.draw(game.river);
+    if (game.river?.nodes.length) this.spring.add(pose(game.river.source.x, 0, game.river.source.y, 0, 2.4));
     this.land.draw(this.follow.x, this.follow.y - 1, seen * Math.max(1, camera.aspect) + 1, seen + 3, game);
     if (game.mode === "folding") this.drawFold();
     else this.drawHull();
@@ -401,8 +449,24 @@ export class View {
     this.renderer.render(this.scene, camera);
   }
 
+  // The shadows get finer the closer the camera comes: three factories down, a belt is thinner than a blade of grass.
+  lightUp(player) {
+    const { sun } = this;
+    const wide = Math.max(0.3, Math.min(27, this.near * 0.75));
+    const centre = wide < 26 ? new THREE.Vector3(this.eye.x, this.eye.y, this.eye.z).add(new THREE.Vector3(0, 0, -this.near).applyQuaternion(this.gaze)) : new THREE.Vector3(player.x, 0, player.y);
+    sun.target.position.copy(centre);
+    sun.position.set(centre.x - 14, centre.y + 32, centre.z - 13);
+    if (Math.abs(sun.shadow.camera.right - wide) < wide * 0.01) return;
+    Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.normalBias = (0.03 * wide) / 27;
+    sun.shadow.bias = -0.0008 * Math.max(0.1, wide / 27);
+  }
+
   drawHull() {
     const { game } = this;
+    // How many pixels one unit of world covers, so nothing smaller than a dot gets drawn.
+    this.factory.pixels = (innerHeight * Math.min(devicePixelRatio, 2)) / (2 * Math.tan((FOV * Math.PI) / 360) * this.near);
     this.drawVehicle(this.hullPose(), game.mouth / game.half, 1);
     // Inside a subsidiary, the parent's crates would only be in the way.
     this.factory.quiet = game.mode === "build" ? game.builder.path.length - 1 : 0;
@@ -515,18 +579,29 @@ export class View {
     const editing = game.mode === "build";
     for (const creature of game.creatures) {
       const { kind, r, x, y } = creature;
+      if (isHidden(creature) && editing) continue;
       if (Math.abs(x - this.follow.x) > far * this.camera.aspect || Math.abs(y - this.follow.y) > far) continue;
-      const looks = kind.looks || creature.type;
-      const edible = kind.boss ? canSwallow(game, creature) : isEdible(game, creature);
-      const accent = edible ? NATURAL[looks] : INK.danger;
+      const looks = creature.state === "asleep" ? "hillAsleep" : kind.looks || creature.type;
+      const edible = creature.boss ? canSwallow(game, creature) : isEdible(game, creature);
+      const accent = edible || isHidden(creature) ? NATURAL[kind.looks || creature.type] : INK.danger;
       let tint = null;
       let strength = 1;
-      if (creature.flash > 0) [tint, strength] = [0xffffff, 0.75];
-      else if (creature.frozen > 0) [tint, strength] = [LAYERS.ice.ink, 0.6];
+      if (creature.frozen > 0) [tint, strength] = [LAYERS.ice.ink, 0.6];
+      else if (creature.flash > 0) [tint, strength] = [0xffffff, kind.bulk ? 0.16 : 0.75]; // something that size is always being hit
       const pace = this.time * (kind.air ? 22 : 9) + creature.id;
       const still = creature.frozen > 0;
       const wind = creature.state === "windup" ? Math.sin(this.time * 60) * 0.1 : 0;
       const bob = still ? 0 : Math.abs(Math.sin(pace)) * 0.12;
+      if (creature.type === "storm" && !creature.boss) {
+        // Last year's catastrophe.
+        this.creatures.storm.add(pose(x, 1.7 + Math.sin(this.time + creature.id) * 0.15 + this.aside * 60, y, Math.sin(this.time * 0.3 + creature.id) * 0.5, r * 0.85), accent, tint, strength);
+        if (!editing) this.factory.swarms.tag.add(pose(x, 2.7, y, Math.PI / 2, 0.55));
+        continue;
+      }
+      if (kind.ai === "hill" || kind.ai === "burrow") {
+        this.drawGround(creature, looks, accent, tint, strength, editing);
+        continue;
+      }
       if (creature.type === "storm") {
         this.sunk += ((edible ? 1 : 0) - this.sunk) * 0.09;
         const height = 6.2 - 4 * this.sunk + this.aside * 60;
@@ -543,9 +618,47 @@ export class View {
       this.creatures[looks].add(pose(x, lift + bob * r, y, creature.a + wind + (still ? 0 : Math.sin(pace) * 0.07), r, r * crouch * (1 + bob * 0.4), r), accent, tint, strength);
       if (still) this.effects.ice.add(pose(x, 0, y, creature.id, r * 1.05), LAYERS.ice.ink, null);
       if (editing) continue; // tags and damage bars hang over the factory's edge
-      if (canSwallow(game, creature)) this.factory.swarms.tag.add(pose(x, lift + r * (looks === "goose" ? 2.9 : 1.9) + 0.15 + bob * 0.4, y, Math.PI / 2, kind.home < game.tier ? 0.55 : 0.75 + r * 0.35));
+      if (canSwallow(game, creature)) this.factory.swarms.tag.add(pose(x, lift + r * (looks === "goose" ? 2.9 : 1.9) + 0.15 + bob * 0.4, y, Math.PI / 2, creature.shrink > 1 ? 0.4 : kind.home < game.tier ? 0.55 : 0.75 + r * 0.35));
       else if (!edible) this.drawHealth(creature, lift + r * (looks === "goose" ? 2.9 : 1.9) + 0.35);
     }
+  }
+
+  // Hills and molehills: ground that gets up, comes up, and comes down.
+  drawGround(creature, looks, accent, tint, strength, editing) {
+    const { game, effects: fx } = this;
+    const { kind, r, x, y, state, t } = creature;
+    const beside = Math.hypot(x - game.player.x, y - game.player.y) < game.half * 2 + r;
+    const drop = beside ? this.aside * -9 : 0;
+    const swarm = this.creatures[looks];
+    const warn = (reach, share) => {
+      if (editing) return;
+      fx.disc.add(pose(x, 0.07, y, 0, reach * share), INK.danger);
+      fx.ring.add(pose(x, 0.08, y, 0, reach), INK.danger);
+      if (Math.hypot(x - game.player.x, y - game.player.y) < game.half * 1.5 + reach) fx.ring.add(pose(x, game.half * 0.95, y, 0, reach), INK.danger);
+    };
+    if (kind.ai === "burrow") {
+      if (state === "under") return swarm.add(pose(x, -0.16, y, creature.a, 0.5, 0.42 + Math.abs(Math.sin(this.time * 14 + creature.id)) * 0.12, 0.5), accent);
+      if (state === "windup") return warn(r + 0.35, 1 - t / 0.85);
+      // Up in a moment, down at the end.
+      const up = Math.min(1, state === "stand" ? Math.min((3.4 - t) * 7, t * 4) : 1);
+      const jolt = 1 + Math.max(0, 0.3 - (3.4 - t)) * (state === "stand" ? 1.6 : 0);
+      swarm.add(pose(x, (up - 1) * 1.1 * r + drop, y, Math.atan2(game.player.y - y, game.player.x - x), r, r * jolt, r), accent, tint, strength);
+    } else if (state === "asleep") {
+      // Scenery doesn't usually breathe.
+      const breath = Math.sin(this.time * 1.3 + creature.id);
+      swarm.add(pose(x, drop, y, creature.a, r * (1 + breath * 0.006), r * (0.94 + breath * 0.035), r * (1 + breath * 0.006)), accent, tint, strength);
+    } else {
+      const shake = state === "waking" ? Math.sin(this.time * 55) * 0.09 : 0;
+      const rise = state === "waking" ? -0.42 * r * Math.min(1, t / 1.1) : 0;
+      const rear = state === "windup" ? Math.sin(Math.min(1, (HILL.windup - t) / 0.7) * Math.PI * 0.5) * 1.5 : 0;
+      const step = state === "walk" && creature.frozen <= 0 ? Math.abs(Math.sin(this.time * 4 + creature.id)) * 0.22 : 0;
+      if (state === "windup") warn(HILL.slam, 1 - t / HILL.windup);
+      swarm.add(pose(x + shake, rise + rear + step + drop, y, creature.a + (creature.frozen > 0 ? 0 : Math.sin(this.time * 4 + creature.id) * 0.05), r), accent, tint, strength);
+    }
+    if (creature.frozen > 0) fx.ice.add(pose(x, 0, y, creature.id, r * 1.02, r * (kind.bulk ? 0.22 : 0.6), r * 1.02), LAYERS.ice.ink, null);
+    if (editing) return;
+    if (canSwallow(game, creature)) this.factory.swarms.tag.add(pose(x, r * (kind.bulk ? 1.15 : 1.5) + 0.2, y, Math.PI / 2, kind.bulk ? 1.9 : 1.05));
+    else if (!isEdible(game, creature)) this.drawHealth({ ...creature, y: y - r * (kind.bulk ? 0.4 : 0) }, r * (kind.bulk ? 1.25 : 1.5) + 0.4);
   }
 
   // Only for things you've hurt and can't eat yet.
@@ -571,6 +684,20 @@ export class View {
       const heading = Math.atan2(shot.dy, shot.dx);
       const size = small * (shot.power < 1 ? 0.78 : 1) * (1 + 0.07 * shot.product.layers);
       this.factory.drawProduct(shot.product, world, shot.x, 0.62, shot.y, heading + shot.age * 0.12, size, shot.depth > 1 ? 2 : 0);
+    }
+    for (const shop of game.shops) {
+      const pop = Math.min(1, (9 - shop.t) * 6, shop.t * 5) * (1 + (shop.sold || 0) * 0.02);
+      fx.stall.add(pose(shop.x, 0, shop.y, Math.PI / 2, 1.05 * pop, 1.05 * pop, 1.05 * pop));
+      shop.stock.slice(0, 6).forEach((product, i) => this.factory.drawProduct(product, world, shop.x + ((i % 3) - 1) * 0.36, 0.52 * pop, shop.y + 0.62 + Math.floor(i / 3) * 0.3, 0, 0.42 * pop, 1));
+    }
+    const { river } = game;
+    if (river?.nodes.length && game.mode !== "build" && isEdible(game, river.end)) {
+      const { end } = river;
+      if (river.due < SURGE.warning) {
+        const t = 1 - river.due / SURGE.warning;
+        fx.disc.add(pose(end.x, 0.08, end.y, 0, SURGE.reach * t), INK.danger);
+        for (const height of [0.09, game.half * 0.95]) fx.ring.add(pose(end.x, height, end.y, 0, SURGE.reach), INK.danger);
+      } else this.factory.swarms.tag.add(pose(end.x, 1.2 + Math.sin(this.time * 4) * 0.15, end.y, Math.PI / 2, 2));
     }
     for (const patch of game.patches) {
       const life = patch.t / patch.whole;

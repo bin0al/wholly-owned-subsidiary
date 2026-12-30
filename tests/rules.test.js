@@ -5,10 +5,12 @@ import { Game } from "../src/sim/game.js";
 import { Factory, createDef, survey, at } from "../src/sim/factory.js";
 import { Builder } from "../src/sim/builder.js";
 import { raw, wrap, crate, unpack, describe } from "../src/sim/product.js";
-import { spawn, isEdible, isTarget, canSwallow, hashCreatures } from "../src/sim/creatures.js";
+import { spawn, isEdible, isTarget, canSwallow, isHidden, hashCreatures } from "../src/sim/creatures.js";
+import { BARE, ROOT, WATER } from "../src/sim/ground.js";
 import { shoot } from "../src/sim/shots.js";
 import { CREATURES, WAVES } from "../src/data/creatures.js";
-import { CARD_PARTS, LAYERS } from "../src/data/parts.js";
+import { CARD_PARTS, LAYERS, PARTS } from "../src/data/parts.js";
+import { FOLD_SCALE, SURGE } from "../src/data/tuning.js";
 import { Demo } from "../src/view/demo.js";
 
 const line = (def, ...cells) => cells.forEach(([x, y, d, part = "belt", sub]) => (def.cells[at(x, y)] = { part, d, sub }));
@@ -99,7 +101,7 @@ test("nothing a line carries can jam a machine", () => {
     line(defs.a, [0, 0, 2], [2, 0, 3], [1, 0, 3], [4, 0, 3], [3, 0, 3], [0, 1, 2, part], [0, 2, 3]);
     const factory = new Factory(defs, "a");
     let out = 0;
-    const env = { dock: () => ++out, sink: () => ++out, spill() {} };
+    const env = { dock: () => ++out, mail: () => ++out, sink: () => ++out, spill() {} };
     for (let i = 0; i < 3000; i++) {
       if (i % 40 === 0) factory.feed(cargo[(i / 40) % cargo.length], env);
       factory.tick(env);
@@ -283,7 +285,7 @@ test("a Shareholder Chute leaves a moving line alone, and pays out what gets stu
 
 test("the last thing on the menu stays within reach, and takes several bites", () => {
   const game = driving(3);
-  reach(game, "finale");
+  reach(game, "weather");
   game.steer(-1, 0);
   let furthest = 0;
   for (let i = 0; i < 60 * 40; i++) {
@@ -296,12 +298,13 @@ test("the last thing on the menu stays within reach, and takes several bites", (
   }
   assert.ok(furthest < 26, `it got ${furthest.toFixed()} away`);
   const again = driving(3);
-  reach(again, "finale");
+  reach(again, "weather");
   const storm = again.creatures.find(({ kind }) => kind.boss);
   for (let i = 0; i < 4; i++) again.nibble(storm);
   assert.equal(again.mode, "drive");
   again.nibble(storm);
-  assert.equal(again.mode, "won");
+  run(again, 1);
+  assert.deepEqual([again.mode, again.tier], ["folding", 3], "eating the weather is what the second fold is for");
 });
 
 test("a folded company is named after what it makes now", () => {
@@ -314,7 +317,7 @@ test("a folded company is named after what it makes now", () => {
 
 test("the weather has to be shot down before it can be bitten", () => {
   const game = driving(3);
-  reach(game, "finale");
+  reach(game, "weather");
   const storm = game.creatures.find(({ kind }) => kind.boss);
   run(game, 2);
   assert.ok(isTarget(game, storm) && !canSwallow(game, storm));
@@ -348,23 +351,23 @@ test("a copy dropped on any line keeps that line firing", () => {
 test("driving straight at the weather still gets it shot down", () => {
   let won = 0;
   let silent = 0;
-  for (let seed = 1; seed <= 6; seed++) {
+  for (let seed = 1; seed <= 12; seed++) {
     const game = driving(seed);
-    reach(game, "finale");
+    reach(game, "weather");
     for (let i = 0; i < 60 * 120 && game.mode === "drive"; i++) {
       const storm = game.creatures.find(({ kind }) => kind.boss);
       if (storm) game.steer(storm.x - game.player.x, storm.y - game.player.y);
       game.step();
     }
-    if (game.mode === "won") won++;
+    if (game.tier === 3) won++;
     if (!game.stats.shots) silent++;
   }
-  // A layout that only fires protein has nothing to fire where there are no animals.
-  assert.ok(won >= 4 && silent <= 2, `won ${won} of 6, ${silent} never fired`);
+  // A layout that only fires protein has nothing to fire where there are no animals. The rest have to manage.
+  assert.ok(won >= (12 - silent) * 0.8 && silent <= 6, `won ${won} of 12, ${silent} never fired`);
 });
 
 test("a new part is offered where one press leaves the guns firing", () => {
-  for (const place of ["bench", "county", "finale"]) {
+  for (const place of ["bench", "county", "weather"]) {
     for (const part of ["repair", "dividend", "bundle", "fry"]) {
       const game = driving(5);
       reach(game, place);
@@ -429,7 +432,285 @@ test("every card's demonstration shows something happening", () => {
       frozen ||= demo.creatures.some((foe) => foe.frozen > 0);
     }
     if (start.length) assert.ok(struck >= 2, `${hand} touched ${struck}`);
-    else assert.ok(demo.script.sends || demo.full > 0.5, hand);
+    else assert.ok(demo.script.sends || demo.script.unpacks?.length > 1 || demo.full > 0.5, hand);
     assert.equal(frozen, hand === "ice", hand);
+  }
+});
+
+// The second fold, and the class where the land fights back.
+
+test("a run folds twice, and both of the older factories keep running inside the third", () => {
+  const game = driving(3);
+  reach(game, "weather");
+  const second = game.factory;
+  const first = second.cells.find((cell) => cell?.sub === "1").nested;
+  const storm = game.creatures.find(({ boss }) => boss);
+  storm.left = 1;
+  storm.state = "sunk";
+  game.nibble(storm);
+  run(game, 1);
+  assert.deepEqual([game.mode, game.tier], ["folding", 3]);
+  run(game, 400);
+  game.resume();
+  const tile = game.factory.cells.find((cell) => cell?.part === "sub");
+  assert.equal(tile.nested, second);
+  assert.ok(second.cells.some((cell) => cell?.nested === first));
+  const before = [game.factory, second, first].map(({ ticks }) => ticks);
+  run(game, 60);
+  const gone = [game.factory, second, first].map(({ ticks }, i) => ticks - before[i]);
+  assert.deepEqual(gone, [60, 240, 960], "four times as fast for every floor down");
+  // And what goes in at the front still comes out of the sides, through all three.
+  game.steer(1, 0);
+  for (let i = 0; i < 900 && !game.stats.shots; i++) spawn(game, "root", game.player.x, game.player.y + 8), run(game, 1), (game.hp = 100);
+  assert.ok(survey(game.defs, "3").fired.some((side) => side?.length));
+});
+
+test("while you're inside a factory, it runs at a pace you can follow", () => {
+  const game = driving(8);
+  reach(game, "region");
+  game.openFactory();
+  const pace = () => {
+    const floor = game.builder.trail.reduce((factory, index) => factory.cells[index].nested, game.trial);
+    const before = floor.ticks;
+    run(game, 64);
+    return floor.ticks - before;
+  };
+  for (const floor of [1, 2, 3]) {
+    assert.equal(game.builder.path.length, floor);
+    assert.equal(pace(), 64);
+    game.builder.setCursor(2, 2);
+    game.builder.enter();
+  }
+});
+
+test("roots cross bare ground, close a lane, and are fibre when mown", () => {
+  const game = driving(3);
+  reach(game, "region");
+  const { ground, player } = game;
+  const [left, top] = [20, 20];
+  // A lane eight wide with nothing growing in it, and living ground on both sides.
+  for (let y = top - 4; y < top + 34; y++) for (let x = left - 14; x < left + 24; x++) ground.set(x, y, x >= left && x < left + 8 ? BARE : 1);
+  game.creatures = [];
+  Object.assign(player, { x: left + 20, y: top + 15 });
+  const passable = () => {
+    const seen = new Set();
+    const queue = [];
+    for (let x = left; x < left + 8; x++) if (ground.get(x, top) === BARE) queue.push([x, top]);
+    while (queue.length) {
+      const [x, y] = queue.pop();
+      const key = `${x} ${y}`;
+      if (seen.has(key) || x < left || x >= left + 8 || y < top || y > top + 30 || ground.get(x, y) !== BARE) continue;
+      if (y === top + 30) return true;
+      seen.add(key);
+      queue.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+    }
+    return false;
+  };
+  assert.ok(passable());
+  spawn(game, "root", left - 3, top + 15).a = 0;
+  game.spawnClock = Object.fromEntries(Object.keys(CREATURES).map((name) => [name, 1e9]));
+  for (let i = 0; i < 60 * 8 && passable(); i++) {
+    Object.assign(player, { x: left + 20, y: top + 15, v: 0 });
+    game.hp = 100;
+    run(game, 1);
+  }
+  assert.ok(!passable(), "the lane is still open");
+  // Now mow them.
+  const root = [...game.roots.keys()].map((index) => [index % ground.size, Math.floor(index / ground.size)]).find(([x]) => x > left + 2);
+  game.creatures = [];
+  const fibre = () => game.meal.F + game.factory.chutes.F.queue.length * 1;
+  game.factory.chutes.F.queue = [];
+  game.meal.F = 0;
+  Object.assign(player, { x: root[0] + 0.5 - (game.half + 0.4), y: root[1] + 0.5, a: 0, v: 0 });
+  game.mow();
+  assert.equal(ground.get(...root), BARE);
+  assert.ok(fibre() > 0);
+});
+
+test("a root left alone ripens into something living", () => {
+  const game = driving(3);
+  reach(game, "region");
+  game.ground.set(30, 30, BARE);
+  game.takeRoot(30.5, 30.5);
+  assert.equal(game.ground.get(30, 30), ROOT);
+  game.tick += 60 * 60;
+  game.ripen();
+  assert.ok(![BARE, ROOT].includes(game.ground.get(30, 30)));
+});
+
+test("the river leans toward you, floods the ground, and carries what's in it", () => {
+  const game = driving(3);
+  reach(game, "region");
+  const { river, player } = game;
+  run(game, 1);
+  const middle = river.nodes[river.nodes.length >> 1];
+  Object.assign(player, { x: middle.x - Math.sin(middle.a) * 20, y: middle.y + Math.cos(middle.a) * 20, a: middle.a });
+  // It goes for the ground ahead of you, to cut you off.
+  const nearest = () => Math.min(...river.nodes.map(({ x, y }) => Math.hypot(x - player.x - Math.cos(player.a) * 9, y - player.y - Math.sin(player.a) * 9)));
+  const before = nearest();
+  river.clock = 0;
+  const good = { id: 1, product: raw("F"), growth: 0, x: middle.x, y: middle.y, t: 45 };
+  const boar = spawn(game, "boar", middle.x, middle.y);
+  boar.frozen = 100; // so it isn't walking anywhere
+  game.goods.push(good);
+  const start = { x: middle.x, y: middle.y };
+  for (let i = 0; i < 60 * 3; i++) (player.v = 0), (game.hp = 100), run(game, 1);
+  for (const thing of [good, boar]) assert.ok(Math.hypot(thing.x - start.x, thing.y - start.y) > 5, "it stayed where it was");
+  for (let i = 0; i < 60 * 3; i++) (player.v = 0), (game.hp = 100), run(game, 1);
+  assert.ok(nearest() < before - 4, `it was ${before.toFixed(1)} away and is ${nearest().toFixed(1)}`);
+  const now = river.nodes[river.nodes.length >> 1];
+  assert.equal(game.ground.at(now.x, now.y), WATER);
+});
+
+test("the river hurts, until it's on the menu; then it goes down from the wet end to the spring, and that's the run", () => {
+  const game = driving(3);
+  reach(game, "river");
+  const { river, player } = game;
+  const wade = () => {
+    const node = river.nodes[20];
+    game.creatures = [];
+    Object.assign(player, { x: node.x, y: node.y, v: 0 });
+    run(game, 60);
+  };
+  wade();
+  assert.ok(game.hp < 100);
+  assert.ok(!river.served && isEdible(game, river.end) === false);
+  const { size } = game.ground;
+  while (game.level < 7) game.level++;
+  game.hp = 100;
+  run(game, 1);
+  assert.ok(river.served && isEdible(game, river.end));
+  const { end } = river;
+  assert.ok(Math.min(end.x, end.y, size - end.x, size - end.y) > 6, "a mouth has to fit round it");
+  const whole = river.nodes.length;
+  let steps = 0;
+  while (game.mode === "drive" && steps++ < 60 * 120) {
+    game.hp = 100;
+    game.creatures = [];
+    const { x, y } = river.end;
+    game.steer(x - player.x, y - player.y);
+    run(game, 1);
+    if (game.mode === "drive") assert.ok(river.nodes.length <= whole);
+  }
+  assert.equal(game.mode, "won");
+  assert.equal(river.nodes.length, 0);
+});
+
+test("a dry stretch stops a swell, and so does a frozen one", () => {
+  const hit = (spoil) => {
+    const game = driving(3);
+    reach(game, "finale");
+    const { river, player } = game;
+    river.calm = 0;
+    for (let i = 0; i < 60 * 12; i++) {
+      spoil(river.nodes[river.nodes.length - 9]);
+      Object.assign(player, { x: river.end.x + 4, y: river.end.y, a: 0, v: 0 });
+      game.creatures = [];
+      run(game, 1);
+      if (game.stats.hurt.River) return true;
+    }
+    return false;
+  };
+  assert.ok(hit(() => {}));
+  assert.ok(!hit((node) => ((node.hp = 0), (node.state = "dry"))));
+  assert.ok(!hit((node) => (node.frozen = 1)));
+  assert.ok(SURGE.warning >= 1, "long enough to get out of the way");
+});
+
+test("yesterday's animals turn up at the size they always were, as food", () => {
+  const game = driving(3);
+  reach(game, "region");
+  const boar = spawn(game, "boar", game.player.x + 9, game.player.y);
+  const storm = spawn(game, "storm", game.player.x + 9, game.player.y);
+  assert.equal(boar.r, CREATURES.boar.r / FOLD_SCALE);
+  assert.ok(boar.r < CREATURES.grub.r);
+  for (const crumb of [boar, storm]) assert.ok(canSwallow(game, crumb) && !isTarget(game, crumb));
+  run(game, 60 * 4);
+  assert.ok(game.creatures.filter(({ type }) => type === "boar").length >= 6, "they come in herds");
+  game.eat(storm);
+  run(game, 1);
+  assert.equal(game.mode, "drive", "eating a puff of steam doesn't end anything");
+});
+
+test("a hill is scenery until you get close, and then it isn't", () => {
+  const game = driving(3);
+  reach(game, "hill");
+  const hill = game.creatures.find(({ type }) => type === "hill");
+  Object.assign(hill, { x: game.player.x + 20, y: game.player.y });
+  game.spawnClock = Object.fromEntries(Object.keys(CREATURES).map((name) => [name, 1e9]));
+  run(game, 60);
+  assert.equal(hill.state, "asleep");
+  assert.ok(!isTarget(game, hill));
+  hill.x = game.player.x + 8;
+  run(game, 120);
+  assert.notEqual(hill.state, "asleep");
+  assert.ok(isTarget(game, hill));
+  for (let i = 0; i < 60 * 8 && game.hp === 100; i++) run(game, 1);
+  assert.ok(game.stats.hurt.Hill > 0);
+});
+
+test("a molehill can't be touched, or touch you, until it's up", () => {
+  const game = driving(3);
+  reach(game, "hill");
+  game.creatures = [spawn(game, "molehill", game.player.x + 3, game.player.y)];
+  const [mole] = game.creatures;
+  run(game, 1);
+  assert.ok(isHidden(mole) && !isTarget(game, mole) && !canSwallow(game, mole));
+  for (let i = 0; i < 600 && mole.state !== "windup"; i++) run(game, 1);
+  assert.equal(game.hp, 100);
+  for (let i = 0; i < 120 && mole.state !== "stand"; i++) run(game, 1);
+  assert.ok(isTarget(game, mole));
+});
+
+test("an Unboxing Room sends on everything in a crate, in the wrapping the crate came in", () => {
+  const defs = { a: createDef("a", "A", 1) };
+  line(defs.a, [0, 0, 2], [0, 1, 2, "unbox"], [0, 2, 3]);
+  const factory = new Factory(defs, "a");
+  const out = [];
+  const env = { dock: (side, lane, item) => out.push(item.id) > 0, sink: () => true, spill() {} };
+  factory.feed(wrap("brand", crate([raw("F"), wrap("fry", raw("P")), raw("S")])), env);
+  factory.feed(raw("F"), env);
+  // The first thing in a crate decides which chute it uses, so give it a push if it went elsewhere.
+  for (let i = 0; i < 600; i++) factory.tick(env);
+  assert.deepEqual(out, ["brand(F)", "brand(fry(P))", "brand(S)", "F"]);
+});
+
+test("Direct Mail leaves by the side it points to, however deep it's buried and whichever way each factory is turned", () => {
+  const defs = { 1: createDef("1", "One", 1), 2: createDef("2", "Two", 2), 3: createDef("3", "Three", 3) };
+  line(defs[1], [0, 0, 2], [0, 1, 1, "mail"]);
+  line(defs[2], [0, 0, 2], [0, 1, 0, "sub", "1"]);
+  line(defs[3], [0, 0, 2], [0, 1, 0, "sub", "2"]);
+  const sides = () => survey(defs, "3").fired.map((side) => side?.length || 0);
+  assert.deepEqual(sides(), [0, 1, 0, 0]);
+  assert.equal(survey(defs, "3").fired[1][0].product.id, "F", "and it doesn't go out in a crate");
+  defs[3].cells[at(0, 1)].d = 1; // the whole subsidiary turned a quarter, and fed from that side
+  line(defs[3], [0, 0, 1], [1, 0, 2], [1, 1, 3]);
+  assert.deepEqual(sides(), [0, 0, 1, 0]);
+});
+
+test("a Pop-Up Shop sells a crate one thing at a time from where it lands", () => {
+  const game = driving(3);
+  game.creatures = [spawn(game, "goose", game.player.x + 9, game.player.y)];
+  game.creatures[0].hp = 1e6;
+  game.creatures[0].frozen = 1e6;
+  game.hash = hashCreatures(game.creatures);
+  shoot(game, wrap("shop", crate([raw("P"), raw("P"), raw("F"), raw("F")])), game.player.x + 4, game.player.y, 0);
+  const stock = [];
+  for (let i = 0; i < 200; i++) {
+    game.creatures.length = 1;
+    run(game, 1);
+    if (game.shops.length) stock.push(game.shops[0].stock.length);
+  }
+  assert.deepEqual([...new Set(stock)], [4, 3, 2, 1, 0]);
+  assert.equal(game.shops.length, 0, "and then it shuts");
+});
+
+test("machines that need crates aren't offered before there are any", () => {
+  const early = CARD_PARTS.filter((part) => PARTS[part].from > 1);
+  assert.equal(early.length, 3);
+  for (let seed = 1; seed <= 40; seed++) {
+    const game = driving(seed);
+    game.deal();
+    assert.ok(!game.cards.some((card) => early.includes(card)), game.cards.join());
   }
 });

@@ -119,6 +119,36 @@ const GLYPHS = {
   ice(g) {
     bars(g, 3, 56, 9, "#3d8fb0", 0);
   },
+  shop(g) {
+    g.fillStyle = "#1c1a1f";
+    g.fillRect(-25, 0, 5, 27);
+    g.fillRect(20, 0, 5, 27);
+    g.fillStyle = css(0xb8854f);
+    g.fillRect(-27, 10, 54, 12);
+    for (let i = 0; i < 5; i++) {
+      g.fillStyle = i % 2 ? css(LAYERS.shop.ink) : "#f4ecd9";
+      g.fillRect(-30 + i * 12, -25, 12, 26);
+    }
+  },
+  unbox(g) {
+    g.fillStyle = "#6e4c28";
+    g.fillRect(-22, -8, 26, 30);
+    g.fillStyle = "#b8854f";
+    for (const [x, y, w, h] of [[-32, -8, 10, 30], [-22, -20, 26, 12], [-22, 22, 26, 8]]) g.fillRect(x, y, w, h);
+    arrow(g, 20, 7, 0, 20, "#1c1a1f");
+  },
+  mail(g) {
+    g.fillStyle = "#ffffff";
+    g.strokeStyle = "#1c1a1f";
+    g.lineWidth = 5;
+    g.fillRect(-28, -19, 56, 38);
+    g.strokeRect(-28, -19, 56, 38);
+    g.beginPath();
+    g.moveTo(-28, -19);
+    g.lineTo(0, 6);
+    g.lineTo(28, -19);
+    g.stroke();
+  },
   bundle(g) {
     g.fillStyle = "#d9b988";
     for (const y of [-34, 20]) g.fillRect(-26, y, 52, 14);

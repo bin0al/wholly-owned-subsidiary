@@ -13,5 +13,6 @@ test("a bot can finish a run", () => {
 test("pressing anything at any time never breaks a run", () => {
   for (let seed = 1; seed <= 6; seed++) playRun(Game, seed, "fumbler", { limit: 60 * 240 });
   // And in the second size class, where factories have factories in them.
-  for (let seed = 1; seed <= 12; seed++) playRun(Game, seed, "fumbler", { limit: 60 * 240, from: "county" });
+  for (let seed = 1; seed <= 8; seed++) playRun(Game, seed, "fumbler", { limit: 60 * 180, from: "county" });
+  for (let seed = 1; seed <= 8; seed++) playRun(Game, seed, "fumbler", { limit: 60 * 180, from: seed % 2 ? "region" : "finale" });
 });

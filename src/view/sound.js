@@ -130,6 +130,7 @@ export class Sound {
         else if (event.op === "brand") this.beep(1320, 0.18, { gain: 0.045 }), this.beep(1980, 0.22, { gain: 0.03, at: now + 0.05 });
         else if (event.op === "fun") for (const i of [0, 1, 2]) this.beep(700 + i * 160, 0.05, { type: "square", gain: 0.022, at: now + i * 0.035 });
         else if (event.op === "ice") this.beep(2600, 0.2, { gain: 0.04, to: 3400 }), this.noise(0.08, { pitch: 7000, gain: 0.05 });
+        else if (event.op === "shop") this.beep(1568, 0.09, { type: "square", gain: 0.03 }), this.beep(2093, 0.3, { type: "square", gain: 0.03, at: now + 0.08 });
         else if (event.op === "crate") this.noise(0.1, { pitch: 260, q: 1.6, gain: 0.4 });
         break;
       case "mow":
@@ -162,6 +163,38 @@ export class Sound {
       case "hurt":
         if (this.ready("hurt", 0.08)) this.beep(120, 0.25, { type: "sawtooth", gain: 0.16, to: 45 }), this.noise(0.14, { pitch: 700, gain: 0.25 });
         break;
+      case "wake":
+        this.beep(38, 1.5, { type: "sawtooth", gain: 0.22, to: 74 });
+        this.noise(1.3, { pitch: 140, gain: 0.6, type: "lowpass" });
+        break;
+      case "slam":
+        this.beep(70, 0.5, { type: "triangle", gain: 0.4, to: 26 });
+        this.noise(0.4, { pitch: 220, gain: 0.6, type: "lowpass" });
+        break;
+      case "erupt":
+        if (this.ready("erupt", 0.07)) this.beep(110, 0.16, { type: "triangle", gain: 0.2, to: 320 }), this.noise(0.12, { pitch: 480, gain: 0.25 });
+        break;
+      case "uproot":
+        if (this.ready("uproot", 0.06)) this.noise(0.09, { pitch: 900, q: 2.4, gain: 0.16 }), this.beep(150, 0.07, { type: "sawtooth", gain: 0.03, to: 95 });
+        break;
+      case "dry":
+        if (this.ready("dry", 0.15)) this.noise(0.5, { pitch: 6200, q: 0.4, gain: 0.08 });
+        break;
+      case "course":
+        this.noise(1.6, { pitch: 380, q: 0.5, gain: 0.14 });
+        break;
+      case "surge":
+        this.noise(0.7, { pitch: 420, q: 0.5, gain: 0.6, type: "lowpass" });
+        this.beep(150, 0.4, { type: "triangle", gain: 0.2, to: 50 });
+        break;
+      case "ebb":
+        this.noise(0.35, { pitch: 2400, q: 0.6, gain: 0.12 });
+        break;
+      case "drink":
+        // Up a step at a time, all the way to the spring.
+        this.beep(note(52 + [0, 2, 4, 7, 9][event.left % 5] + 12 * ((60 - Math.min(60, event.left)) / 20 | 0)), 0.16, { type: "triangle", gain: 0.16, to: note(64 + (event.left % 5)) });
+        this.noise(0.16, { pitch: 620, q: 1.4, gain: 0.22 });
+        break;
       case "level":
         [76, 72, 79, 84].forEach((n, i) => this.beep(note(n), 0.7, { gain: 0.11, at: now + i * 0.16 }));
         break;
@@ -183,6 +216,23 @@ export class Sound {
     }
   }
 
+  // Sixteen notes in the time of one is a single voice running, not sixteen instruments.
+  trill(tune, beat, pace, at, step, into) {
+    const { ctx } = this;
+    const osc = ctx.createOscillator();
+    const level = ctx.createGain();
+    osc.type = "square";
+    for (let i = 0; i < pace; i++) {
+      const n = tune[(beat * pace + i) % tune.length];
+      const when = at + (i * step) / pace;
+      level.gain.setValueAtTime(n ? 0.006 : 0, when);
+      if (n) osc.frequency.setValueAtTime(note(n + 36), when);
+    }
+    osc.connect(level).connect(into);
+    osc.start(at);
+    osc.stop(at + step);
+  }
+
   playMusic() {
     const { ctx, game } = this;
     const step = 60 / 112 / 2;
@@ -201,6 +251,10 @@ export class Sound {
       const tune = TUNE[beat % TUNE.length];
       if (tune && Math.floor(beat / TUNE.length) % 2 === 0) this.beep(note(tune), 0.5, { gain: 0.13, at, into });
       for (let depth = 1; depth < game.tier; depth++) {
+        if (depth > 1) {
+          this.trill(TUNE, beat, 4 ** depth, at, step, into);
+          continue;
+        }
         const pace = 4 ** depth;
         for (let i = 0; i < pace; i++) {
           const tiny = TUNE[(beat * pace + i) % TUNE.length];

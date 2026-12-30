@@ -2,8 +2,8 @@
 // hits go by the real rules, so a demonstration can't drift from the game.
 import { LAYERS, CORES } from "../data/parts.js";
 import { TICK } from "../data/tuning.js";
-import { raw, wrap, crate } from "../sim/product.js";
-import { shoot, stepShots, stepPatches } from "../sim/shots.js";
+import { raw, wrap, crate, unpack } from "../sim/product.js";
+import { shoot, stepShots, stepPatches, stepShops } from "../sim/shots.js";
 import { hashCreatures } from "../sim/creatures.js";
 import { ration, survey } from "../sim/factory.js";
 import { paintGoods, paintPart } from "./icons.js";
@@ -12,6 +12,7 @@ const [F, P] = ["F", "P"].map(raw);
 const WIDE = 13.6; // how much of the world the strip shows
 const MACHINE = 2.9; // where the machine stands
 const MUZZLE = 4.1;
+const HULL_EDGE = 5.6; // where direct mail leaves the hull
 const css = (hex) => `#${hex.toString(16).padStart(6, "0")}`;
 const [INK, PAPER, STEEL, RED] = ["#1c1a1f", "#f4ecd9", "#565d6b", "#e5352b"];
 
@@ -22,6 +23,10 @@ const SCENES = {
   brand: { foes: [[8, -1.9, 20], [11.6, 1.5, 5]], end: 130, still: 63 },
   fun: { foes: [[7.8, 0, 7], [8.7, -2.2, 3], [11, 0, 3], [8.7, 2.2, 3]], end: 120, still: 57 },
   ice: { foes: [[7.8, -0.95, 40], [7.9, 0.95, 40], [11.6, 0, 40]], end: 150, still: 72 },
+  // The stall opens on the first one it hits, then serves the rest.
+  shop: { foes: [[7.2, 0, 26], [9.4, -1.9, 5], [11.6, -0.2, 5], [9.2, 1.9, 5]], end: 190, still: 96 },
+  mail: { foes: [[8.4, -1.2, 5], [10.4, 0.9, 5]], end: 130, still: 72 },
+  unbox: { end: 190, still: 104 },
   bundle: { foes: [[7.8, 0, 7], [9.9, -1.7, 3], [11.4, 0, 3], [9.9, 1.7, 3]], end: 150, still: 86 },
   repair: { end: 190, still: 128 },
   dividend: { end: 210, still: 128 },
@@ -39,6 +44,13 @@ export class Demo {
   // What comes down the belt and when, and what leaves the machine.
   write(defs) {
     const { part, sub } = this;
+    if (part === "shop") return { comes: [[crate([P, P, F, F]), 0]], fires: wrap("shop", crate([P, P, P, F])), at: 40 };
+    if (part === "unbox") {
+      const whole = wrap("brand", crate([P, F, wrap("fry", P), P]));
+      return { comes: [[whole, 0]], unpacks: unpack(whole), at: 48 };
+    }
+    // Three floors down, and straight out of the side.
+    if (part === "mail") return { comes: [[wrap("fry", P), 0], [wrap("fry", P), 22]], posts: wrap("fry", P), at: [28, 50] };
     if (LAYERS[part]) return { comes: [[P, 0]], fires: wrap(part, P), at: 40 };
     if (part === "bundle") return { comes: [[F, 0], [F, 14], [P, 28]], fires: crate([F, F, P]), at: 68 };
     if (part === "sub") {
@@ -50,7 +62,7 @@ export class Demo {
   }
 
   reset() {
-    Object.assign(this, { age: 0, tier: 1, level: 1, nextId: 1, creatures: [], shots: [], patches: [], rings: [], bits: [], trail: [], stamped: 0, full: 0.22 });
+    Object.assign(this, { age: 0, tier: 1, level: 1, nextId: 1, creatures: [], bulk: [], shots: [], patches: [], shops: [], rings: [], bits: [], trail: [], stamped: 0, full: 0.22 });
     for (const [x, y, hp] of this.scene.foes || []) {
       const kind = { r: 0.62, hp, damage: 1, speed: 0, edible: [99, 1] };
       this.creatures.push({ id: this.nextId++, kind, x, y, r: kind.r, hp, kx: 0, ky: 0, lift: 0, slow: 0, flash: 0, frozen: 0, state: "walk" });
@@ -75,10 +87,12 @@ export class Demo {
       this.stamped = 10;
       if (script.bar && !(this.part === "dividend" && !i)) this.full = Math.min(1, this.full + product.price * 0.075);
     }
+    if (script.posts && script.at.includes(age)) shoot(this, script.posts, HULL_EDGE, -0.3 + script.at.indexOf(age) * 0.6, script.at.indexOf(age) ? 0.12 : -0.18);
     if (script.fires && age === script.at) shoot(this, script.fires, MUZZLE, 0, 0);
     if (age % 2) for (const { x, y, product } of this.shots) this.trail.push({ x, y, t: 70, ink: product.type === "layer" ? LAYERS[product.op].ink : product.type === "crate" ? 0x6e4c28 : CORES[product.kind].ink });
     this.hash = hashCreatures(this.creatures);
     stepShots(this);
+    stepShops(this);
     stepPatches(this);
     for (const foe of this.creatures) {
       foe.x += foe.kx * TICK;
@@ -133,8 +147,9 @@ export class Demo {
     g.fillStyle = "#d9b988";
     g.fillRect(0, 0, width, height);
 
-    this.paintBelt(g, X, Y, unit, -1, MACHINE);
-    const ahead = { dividend: 7.4, sub: WIDE + 1 }[this.part];
+    if (this.part === "mail") this.paintFloors(g, X, Y, unit, line);
+    this.paintBelt(g, X, Y, unit, this.part === "mail" ? 0.9 : -1, MACHINE);
+    const ahead = { dividend: 7.4, sub: WIDE + 1, unbox: WIDE + 1 }[this.part];
     if (ahead) this.paintBelt(g, X, Y, unit, MACHINE, ahead, this.part === "dividend" && this.age > 45);
 
     for (const patch of this.patches) {
@@ -149,6 +164,7 @@ export class Demo {
       g.fillStyle = ink;
       g.fillRect(X(x + Math.cos(a) * out), Y(y + Math.sin(a) * out), 0.2 * unit, 0.2 * unit);
     }
+    for (const shop of this.shops) this.paintStall(g, shop, X, Y, unit, line, goods);
     for (const shot of this.shots) goods(shot.product, shot.x, shot.y, shot.power < 1 ? 0.75 : 1.05);
     for (const { x, y, r, t, ink } of this.rings) {
       const grown = 1 - (t / 20) ** 2;
@@ -161,7 +177,7 @@ export class Demo {
     this.paintLine(goods);
     const squash = 1 - Math.sin((this.stamped / 10) * Math.PI) * 0.16;
     // A subsidiary takes its crates in at the white edge, so that side faces the belt.
-    paintPart(g, this.part, X(MACHINE), Y(0), 2.3 * unit * squash, this.part === "sub" ? -Math.PI / 2 : 0);
+    paintPart(g, this.part, X(MACHINE), Y(0), (this.part === "mail" ? 1.5 : 2.3) * unit * squash, this.part === "sub" ? -Math.PI / 2 : 0);
     if (this.script.bar) this.paintBar(g, X, Y, unit, line);
   }
 
@@ -170,11 +186,41 @@ export class Demo {
     const { age, part, script } = this;
     for (const [i, [product, start]] of script.comes.entries()) {
       const t = (age - start) / 26;
-      if (t > 0 && t < 1) goods(product, -0.8 + t * (MACHINE + 0.8));
+      const from = part === "mail" ? 0.9 : -0.8;
+      if (t > 0 && t < 1) goods(product, from + t * (MACHINE - from), 0, part === "mail" ? 0.7 : 1.05);
       if (part === "dividend" && !i && t >= 1) goods(product, Math.min(5.3, MACHINE + (t - 1) * 2.4));
     }
     if (part === "dividend") goods(F, 6.6);
+    // One in, four out, each in the wrapping the crate came in.
+    if (script.unpacks) script.unpacks.forEach((product, i) => age > script.at + i * 18 && goods(product, MACHINE + (age - script.at - i * 18) * 0.085));
     if (script.sends && age > script.at) goods(script.sends, MACHINE + (age - script.at) * 0.085, 0, 1.5);
+  }
+
+  // A factory in a factory in a hull, cut open.
+  paintFloors(g, X, Y, unit, line) {
+    for (const [from, half, ink] of [[-1, 2.6, "#2b49d6"], [-0.4, 1.95, "#c9cdd6"], [0.25, 1.35, "#2b49d6"], [0.55, 1.05, "#c9cdd6"]]) {
+      const to = { 2.6: HULL_EDGE, 1.95: 5, 1.35: 4.3, 1.05: 4 }[half];
+      g.fillStyle = ink;
+      g.fillRect(X(from), Y(-half), X(to) - X(from), half * 2 * unit);
+      g.lineWidth = line;
+      g.strokeStyle = INK;
+      g.strokeRect(X(from), Y(-half), X(to) - X(from), half * 2 * unit);
+    }
+  }
+
+  paintStall(g, shop, X, Y, unit, line, goods) {
+    const wide = 1.7;
+    g.lineWidth = line;
+    g.strokeStyle = INK;
+    for (let i = 0; i < 5; i++) {
+      g.fillStyle = i % 2 ? PAPER : css(LAYERS.shop.ink);
+      g.fillRect(X(shop.x - wide / 2 + (i * wide) / 5), Y(shop.y - 0.85), (wide / 5) * unit, 0.85 * unit);
+    }
+    g.strokeRect(X(shop.x - wide / 2), Y(shop.y - 0.85), wide * unit, 0.85 * unit);
+    g.fillStyle = "#b8854f";
+    g.fillRect(X(shop.x - wide / 2), Y(shop.y), wide * unit, 0.7 * unit);
+    g.strokeRect(X(shop.x - wide / 2), Y(shop.y), wide * unit, 0.7 * unit);
+    shop.stock.forEach((product, i) => goods(product, shop.x - 0.6 + i * 0.4, shop.y + 0.35, 0.42));
   }
 
   paintBelt(g, X, Y, unit, from, to, stuck = false) {

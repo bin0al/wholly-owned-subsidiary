@@ -26,12 +26,13 @@ const pool = Array.from({ length: 12 }, () => new THREE.Matrix4());
 
 export class FactoryView {
   constructor(scene) {
-    const most = { belt: 900, bendRight: 500, bendLeft: 500, chevron: 1800, plate: 200, layer: 5200, coreF: 2600, coreP: 2600, coreS: 1400, carton: 700, chute: 90, cursor: 4, tag: 160, sub: 40 };
+    const most = { belt: 3000, bendRight: 1200, bendLeft: 1200, chevron: 2400, plate: 200, layer: 7000, coreF: 6000, coreP: 6000, coreS: 6000, carton: 2400, chute: 500, cursor: 4, tag: 240, sub: 260 };
     this.swarms = {};
     for (const [name, make] of Object.entries(parts)) {
       const tiny = ["layer", "coreF", "coreP", "coreS", "chevron"].includes(name);
-      this.swarms[name] = new Swarm(scene, make(), most[name] || 90, { outlined: !tiny && !BELTS.includes(name), shadow: !["plate", "chevron", ...BELTS].includes(name) });
+      this.swarms[name] = new Swarm(scene, make(), most[name] || 400, { outlined: !tiny && !BELTS.includes(name), shadow: !["plate", "chevron", ...BELTS].includes(name) });
     }
+    this.pixels = 1e4; // how many one unit of world covers on screen
     this.quiet = 0; // how many of the outermost factories are drawn without their goods
     this.frames = new Map(); // where each factory was last drawn, for the editor
   }
@@ -40,6 +41,10 @@ export class FactoryView {
   drawFactory(factory, matrix, depth = 0) {
     this.frames.set(factory, matrix.clone());
     const { swarms } = this;
+    // One cell on screen. Under a pixel or two there's nothing to see inside a tile.
+    const dots = this.pixels * Math.hypot(matrix.elements[0], matrix.elements[1], matrix.elements[2]);
+    const goods = depth >= this.quiet && dots > 2.2;
+    if (dots < 0.7) return;
     const here = pool[depth * 2];
     const middle = (GRID - 1) / 2;
     for (const cell of factory.cells) {
@@ -49,10 +54,10 @@ export class FactoryView {
       const a = cell.d * QUARTER;
       const { part } = cell;
       if (part === "belt") {
-        this.drawBelt(cell, factory.ticks, matrix, x, z, here);
+        this.drawBelt(cell, factory.ticks, matrix, x, z, here, dots > 6);
       } else if (part === "sub") {
         // The whole tile hops when a crate ships, belts and all.
-        const hop = Math.sin((cell.worked / 10) * Math.PI) * 0.1;
+        const hop = depth < this.quiet ? 0 : Math.sin((cell.worked / 10) * Math.PI) * 0.1; // not while you're standing in it
         swarms.sub.add(within(matrix, x, hop, z, a, 1, 1, 1, here));
         const inner = pool[depth * 2 + 1];
         within(matrix, x, 0.105 + hop, z, a, 0.84 / GRID, 0.84 / GRID, 0.84 / GRID, inner);
@@ -61,18 +66,18 @@ export class FactoryView {
         const stamp = cell.worked > 0 ? 1 - Math.sin((cell.worked / 10) * Math.PI) * 0.22 : 1;
         swarms[part].add(within(matrix, x, 0, z, part === "bridge" ? 0 : a, 1, stamp, 1, here));
       }
-      if (depth >= this.quiet) this.drawItems(cell, matrix, x, z, depth);
+      if (goods) this.drawItems(cell, matrix, x, z, depth);
     }
     KINDS.forEach((kind) => {
       const lane = CORES[kind].chute - middle;
       swarms.chute.add(within(matrix, middle + 0.72, 0, lane, 0, 1, 1, 1, here), CORES[kind].ink);
       const { queue } = factory.chutes[kind];
-      if (depth < 2 && depth >= this.quiet) queue.forEach((product, i) => this.drawProduct(product, matrix, middle + 0.76, 0.2 + i * 0.16, lane, 0, 0.42, depth + 1));
+      if (goods && depth < this.quiet + 2) queue.forEach((product, i) => this.drawProduct(product, matrix, middle + 0.76, 0.2 + i * 0.16, lane, 0, 0.42, depth + 1));
     });
   }
 
   // A belt takes the shape of what feeds it: straight, round a corner, or several lines joining.
-  drawBelt(cell, ticks, matrix, x, z, here) {
+  drawBelt(cell, ticks, matrix, x, z, here, arrows) {
     const { swarms } = this;
     const back = opposite(cell.d);
     const ways = cell.feeds.length ? cell.feeds : [back];
@@ -81,6 +86,7 @@ export class FactoryView {
     for (const from of ways) {
       const shape = from === back ? "belt" : (from - cell.d + 4) % 4 === 1 ? "bendRight" : "bendLeft";
       swarms[shape].add(within(matrix, x, 0, z, cell.d * QUARTER, 1, 1, 1, here));
+      if (!arrows) continue;
       const joins = from !== (ways.includes(back) ? back : ways[0]);
       for (const t of [flow, flow + 0.5]) {
         if (joins && t > 0.4) continue; // from there on it's the main line's

@@ -5,6 +5,7 @@
 // of ours. What a factory can't do itself it asks its `env` for:
 //   dock(side, lane, product) -> taken?   something left the hull
 //   sink(kind, product) -> taken?         something reached a desk or chute
+//   mail(side, product) -> taken?         something is to leave the outermost hull, not this one
 //   spill(product)                        something had nowhere to go
 import { PARTS, CORES, KINDS } from "../data/parts.js";
 import { GRID, CRATE, CHUTE } from "../data/tuning.js";
@@ -21,7 +22,7 @@ export function createDef(id, name, tier) {
 
 // Which sides a cell can send things out of.
 export function exits(cell) {
-  if (PARTS[cell.part].sink) return [];
+  if (PARTS[cell.part].sink || cell.part === "mail") return [];
   if (cell.part === "split") return [(cell.d + 3) % 4, cell.d, (cell.d + 1) % 4];
   if (cell.part === "bridge") return [0, 1, 2, 3];
   if (cell.part === "sub") return [1, 2, 3].map((side) => (side + cell.d) % 4);
@@ -32,7 +33,7 @@ export function takesFrom(cell, side) {
   if (cell.part === "bridge") return true;
   if (cell.part === "sub") return side === cell.d;
   if (cell.part === "split") return side === opposite(cell.d);
-  return PARTS[cell.part].sink ? true : side !== cell.d;
+  return side !== cell.d || Boolean(PARTS[cell.part].sink);
 }
 
 export class Factory {
@@ -61,6 +62,7 @@ export class Factory {
         x: index % GRID,
         y: Math.floor(index / GRID),
         part: plan.part,
+        spec: PARTS[plan.part],
         d: plan.d,
         sub: plan.sub,
         slots: [emptySlot()],
@@ -70,6 +72,8 @@ export class Factory {
         turn: 0,
         worked: 0,
         feeds: [], // the sides something arrives from
+        open: false, // an unboxing room with a crate on the table
+        nested: null, // a subsidiary's own factory
       };
       if (plan.part === "bridge") cell.slots.push(emptySlot());
       if (plan.part === "sub") {
@@ -82,7 +86,7 @@ export class Factory {
         cell.pace = [0, 0, 0, 0];
       } else if (old && old.part !== "sub" && old.part !== "bridge" && plan.part !== "bridge" && old.slots[0].item) {
         cell.slots[0] = { ...old.slots[0], t: 0 };
-        if (old.part === plan.part) cell.hold = old.hold;
+        if (old.part === plan.part) [cell.hold, cell.open] = [old.hold, old.open];
       }
       return cell;
     });
@@ -143,7 +147,12 @@ export class Factory {
   tick(env) {
     if (this.version !== this.def.version) this.build();
     this.ticks++;
-    for (const cell of this.order) this.step(cell, env);
+    // Runs up to CRATE * CRATE times a tick for every tile of every subsidiary,
+    // so a tile with nothing to do costs next to nothing.
+    for (const cell of this.order) {
+      const { slots } = cell;
+      if (cell.nested || cell.worked || slots[0].item || (slots.length > 1 && slots[1].item)) this.step(cell, env);
+    }
     for (const kind of KINDS) {
       const chute = this.chutes[kind];
       if (!chute.queue.length) {
@@ -160,8 +169,8 @@ export class Factory {
 
   step(cell, env) {
     if (cell.worked) cell.worked--;
-    if (cell.part === "sub") return this.stepSubsidiary(cell, env);
-    const part = PARTS[cell.part];
+    if (cell.nested) return this.stepSubsidiary(cell, env);
+    const part = cell.spec;
     for (const slot of cell.slots) {
       if (!slot.item) continue;
       if (slot.t < part.time) {
@@ -172,7 +181,24 @@ export class Factory {
         }
         if (slot.t < part.time) continue;
       }
-      if (part.sink) {
+      if (part.unbox) {
+        // One crate in, everything in it out, one after another.
+        if (!cell.open) {
+          const contents = unpack(slot.item) || [slot.item];
+          [slot.item, cell.open] = [contents[0], true];
+          cell.hold = contents.slice(1);
+          cell.worked = 10;
+        }
+        if (!this.send(cell, cell.d, slot.item, env)) continue;
+        slot.item = cell.hold.shift() || null;
+        if (slot.item) slot.t = part.time - part.unbox;
+        else cell.open = false;
+      } else if (part.mail) {
+        if (env.mail(cell.d, slot.item)) {
+          slot.item = null;
+          cell.worked = 10;
+        }
+      } else if (part.sink) {
         if (env.sink(part.sink, slot.item)) {
           slot.item = null;
           cell.worked = 10;
@@ -210,12 +236,8 @@ export class Factory {
         cell.wait = 0;
       }
     }
-    const inner = (cell.env ??= {
-      dock: (side, lane, item) => cell.boxes[side].length < CRATE && cell.boxes[side].push(item) > 0,
-    });
-    inner.sink = env.sink;
-    inner.spill = env.spill;
-    for (let i = 0; i < CRATE; i++) cell.nested.tick(inner);
+    const inner = this.doors(cell, env);
+    if (!cell.slowed) for (let i = 0; i < CRATE; i++) cell.nested.tick(inner);
     for (const side of [1, 2, 3]) {
       if (cell.pace[side]) cell.pace[side]--;
       if (cell.boxes[side].length === CRATE && !cell.ready[side]) {
@@ -226,6 +248,18 @@ export class Factory {
       }
       if (cell.ready[side] && !cell.pace[side] && this.send(cell, this.outlet(cell, side), cell.ready[side], env)) cell.ready[side] = null;
     }
+  }
+
+  // What the outside looks like from inside a subsidiary.
+  doors(cell, env) {
+    const inner = (cell.env ??= {
+      dock: (side, lane, item) => cell.boxes[side].length < CRATE && cell.boxes[side].push(item) > 0,
+      mail: (side, item) => inner.outside.mail((side + cell.d) % 4, item),
+    });
+    inner.outside = env;
+    inner.sink = env.sink;
+    inner.spill = env.spill;
+    return inner;
   }
 
   // Where crates from one side of a subsidiary go: straight out if that leads
@@ -309,11 +343,17 @@ export function survey(defs, defId, seconds = 24, { full = false } = {}) {
   const spare = new Factory(defs, defId);
   const tier = spare.def.tier;
   const sides = [null, new Map(), new Map(), new Map()];
+  const posted = [null, new Map(), new Map(), new Map()];
   const sinks = { repair: 0, dividend: 0 };
   let spilled = 0;
   const env = {
     dock(side, lane, item) {
       sides[side].set(item, (sides[side].get(item) || 0) + 1);
+      return true;
+    },
+    mail(side, item) {
+      const box = posted[side || 2];
+      box.set(item, (box.get(item) || 0) + 1);
       return true;
     },
     sink(kind, item) {
@@ -328,9 +368,17 @@ export function survey(defs, defId, seconds = 24, { full = false } = {}) {
     for (const kind of KINDS) if (tick % diet[kind] === 0) spare.feed(ration([kind, kind, kind, kind], tier), env);
     spare.tick(env);
   }
+  // What ends up in the air: through this factory's own doors, or straight out of the hull.
+  const both = (side) => {
+    const sum = new Map(sides[side]);
+    for (const [product, count] of posted[side]) sum.set(product, (sum.get(product) || 0) + count);
+    return sum;
+  };
   const list = (map) => [...map].map(([product, count]) => ({ product, rate: count / seconds })).sort((a, b) => b.rate - a.rate);
   return {
     sides: sides.map((map) => map && list(map)),
+    posted: posted.map((map) => map && list(map)),
+    fired: sides.map((map, side) => map && list(both(side))),
     repair: sinks.repair / seconds,
     dividend: sinks.dividend / seconds,
     spilled: spilled / seconds,

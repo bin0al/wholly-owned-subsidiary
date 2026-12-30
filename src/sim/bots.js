@@ -1,8 +1,8 @@
 // Players that never get tired. They use the same commands a person does.
 import { createRng } from "./rng.js";
 import { GRID } from "../data/tuning.js";
-import { BARE, BUSH, FENCE } from "./ground.js";
-import { canSwallow } from "./creatures.js";
+import { BARE, BUSH, FENCE, WATER } from "./ground.js";
+import { canSwallow, isHidden } from "./creatures.js";
 import { survey } from "./factory.js";
 
 // Drives toward food and away from trouble; puts each new part where it does most.
@@ -21,12 +21,16 @@ function mower(game, rng, { always, never } = {}) {
       for (let far = 2; far < 22; far += 2) {
         const type = game.ground.at(player.x + cos * far, player.y + sin * far);
         if (type === -1) score -= 3 / far;
-        else if (type > BARE && type !== FENCE && (type !== BUSH || game.level >= 3)) score += 2.4 / (far + 2);
+        else if (type > BARE && type !== FENCE && type !== WATER && (type !== BUSH || game.level >= 3)) score += 2.4 / (far + 2);
       }
       for (const good of game.goods) score += pull(player, good, cos, sin, 5);
       for (const creature of game.creatures) {
-        if (creature.kind.boss && !canSwallow(game, creature)) continue;
-        score += canSwallow(game, creature) ? pull(player, creature, cos, sin, creature.kind.boss ? 500 : 7) : -pull(player, creature, cos, sin, creature.kind.damage * 0.9);
+        if (isHidden(creature) || (creature.boss && !canSwallow(game, creature))) continue;
+        score += canSwallow(game, creature) ? pull(player, creature, cos, sin, creature.boss ? 500 : 7 / creature.shrink) : -pull(player, creature, cos, sin, creature.kind.damage * 0.9);
+      }
+      for (const node of game.river?.nodes || []) {
+        if (node === game.river.end && game.river.served) score += chase(player, node, cos, sin) * (game.river.due < 0.9 ? -20 : 14);
+        else if (node.state !== "dry" && !game.river.tame(node) && node.frozen <= 0) score -= pull(player, node, cos, sin, 5);
       }
       for (const bolt of game.bolts) score -= pull(player, bolt, cos, sin, 14);
       if (score > best) [best, x, y] = [score, cos, sin];
@@ -50,6 +54,13 @@ function pull(player, thing, cos, sin, weight) {
   return along < 0.5 || far > 18 ? 0 : (weight * along) / (far + 2);
 }
 
+// The end of the river may be on the other side of the map.
+function chase(player, thing, cos, sin) {
+  const dx = thing.x - player.x;
+  const dy = thing.y - player.y;
+  return (dx * cos + dy * sin) / (Math.hypot(dx, dy) || 1);
+}
+
 // Tries the new part on every cell of the top factory and keeps the best.
 export function build(game, rng) {
   const { builder } = game;
@@ -68,7 +79,7 @@ export function build(game, rng) {
         let score = rng.next() * 2 + Math.min(report.repair, 3) + report.dividend * 0.2;
         // A chute earns nothing on a line that moves, so look at the one that backs up when the hull is full.
         if (part === "dividend") score += survey({ ...game.defs, [spare.id]: spare }, spare.id, 10, { full: true }).dividend;
-        for (const side of report.sides) for (const { product, rate } of side || []) score += rate * product.price;
+        for (const side of report.fired) for (const { product, rate } of side || []) score += rate * product.price;
         if (score > bestScore) [best, bestScore] = [i, score];
       }
       if (best === null) return;

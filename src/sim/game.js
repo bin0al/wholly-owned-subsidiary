@@ -2,18 +2,22 @@
 // and the bots all drive it through press, release, steer and tick.
 import { CREATURES } from "../data/creatures.js";
 import { CARD_PARTS, CORES, LAYERS, PARTS } from "../data/parts.js";
-import { DOCK, FOLD_SCALE, FOLD_TICKS, GRID, GROWTH, HULL, LEVELS, MOWN_GROWTH, SCORES, SHOT, TICK } from "../data/tuning.js";
+import { CRATE, DOCK, FOLD_SCALE, FOLD_TICKS, GRID, GROWTH, HULL, LEVELS, MOWN_GROWTH, ROOTS, SCORES, SHOT, TICK } from "../data/tuning.js";
 import { createRng } from "./rng.js";
-import { Ground, BARE, FLOWER, BUSH, FENCE } from "./ground.js";
+import { Ground, BARE, GRASS, FLOWER, BUSH, FENCE, ROOT, WATER } from "./ground.js";
 import { Factory, createDef, ration, at, survey } from "./factory.js";
 import { Builder } from "./builder.js";
 import { describe, peel, rawCrate, raw } from "./product.js";
-import { isEdible, isTarget, runSpawns, stepBolts, stepCreatures, near, spawn } from "./creatures.js";
-import { shoot, stepPatches, stepShots } from "./shots.js";
+import { change, isEdible, isTarget, runSpawns, stepBolts, stepCreatures, near, spawn } from "./creatures.js";
+import { shoot, stepPatches, stepShops, stepShots } from "./shots.js";
+import { River } from "./river.js";
 import { build } from "./bots.js";
 
 const STEER = { up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0] };
 const DIRECTION = { up: 0, right: 1, down: 2, left: 3 };
+const CRUMB_GROWTH = 1.4;
+const LAST_CLASS = Object.keys(GROWTH).length;
+const PARENTS = { 2: "Parent Company", 3: "The Conglomerate" };
 
 export class Game {
   constructor(seed = 1) {
@@ -36,11 +40,19 @@ export class Game {
     this.creatures = [];
     this.shots = [];
     this.patches = [];
+    this.shops = [];
     this.goods = [];
     this.bolts = [];
+    this.bulk = []; // creatures too big for the buckets
+    this.river = null;
+    this.roots = new Map(); // cells that roots have taken, and when each will ripen
     this.spawnClock = {};
     this.meal = { F: 0, P: 0, S: 0 };
     this.docks = {};
+    this.posts = {};
+    this.posted = 0;
+    this.merging = false;
+    this.push = null; // a shove that wears off
     this.mercy = 0;
     this.offer = null;
     this.hash = new Map();
@@ -65,6 +77,7 @@ export class Game {
     this.builder = null;
     this.env = {
       dock: (side, lane, product) => this.fire(side, lane, product),
+      mail: (side, product) => this.post(side, product),
       sink: (kind, product) => this.cashIn(kind, product),
       spill: (product) => {
         this.stats.spilledMass += product.mass;
@@ -185,15 +198,33 @@ export class Game {
     this.trial = new Factory(this.defs, this.topId);
     this.trialEnv = {
       dock: (side, lane, product) => (this.emit("trial", { side, lane, product }), true),
+      mail: (side, product) => (this.emit("trial", { side: side || 2, lane: this.posted++ % GRID, product, posted: true }), true),
       sink: () => true,
       spill() {},
     };
   }
 
+  // The further in you go, the slower everything outside gets, so the floor you're
+  // standing on always runs at a pace you can follow.
   runTrial() {
     const { modeTicks, trial, trialEnv, tier } = this;
-    for (const [kind, every] of [["F", 40], ["P", 52], ["S", 66]]) if (modeTicks % every === 1) trial.feed(ration([kind, kind, kind, kind], tier), trialEnv);
-    trial.tick(trialEnv);
+    for (const tile of this.slowed || []) tile.slowed = false;
+    const floors = [trial];
+    const envs = [trialEnv];
+    this.slowed = [];
+    for (const index of this.builder.trail) {
+      const tile = floors.at(-1).cells[index];
+      if (!tile?.nested) break;
+      tile.slowed = true;
+      this.slowed.push(tile);
+      envs.push(floors.at(-1).doors(tile, envs.at(-1)));
+      floors.push(tile.nested);
+    }
+    for (let i = floors.length - 1; i >= 0; i--) {
+      if (modeTicks % CRATE ** (floors.length - 1 - i)) return;
+      if (!i) for (const [kind, every] of [["F", 40], ["P", 52], ["S", 66]]) if (trial.ticks % every === 0) trial.feed(ration([kind, kind, kind, kind], tier), trialEnv);
+      floors[i].tick(envs[i]);
+    }
   }
 
   resume() {
@@ -205,7 +236,8 @@ export class Game {
   }
 
   deal() {
-    const deck = [...CARD_PARTS];
+    const known = (part) => (PARTS[part].from || 1) <= this.tier;
+    const deck = CARD_PARTS.filter(known);
     this.cards = [];
     // From the second size class on, one card may be a copy of something you folded.
     if (this.tier > 1 && this.rng.next() < 0.55) this.cards.push(`sub:${this.tier - 1}`);
@@ -215,7 +247,7 @@ export class Game {
       this.cards.push(part);
     }
     // The first card is always something you'll see in the air.
-    if (!this.cards.some((part) => LAYERS[part])) this.cards[2] = this.rng.pick(Object.keys(LAYERS));
+    if (!this.cards.some((part) => LAYERS[part])) this.cards[2] = this.rng.pick(Object.keys(LAYERS).filter(known));
     this.menu = 0;
   }
 
@@ -235,8 +267,8 @@ export class Game {
   }
 
   levelUp() {
-    this.growth -= this.need;
     if (this.level === LEVELS) return this.fold();
+    this.growth -= this.need;
     this.level++;
     const now = this.tier * (LEVELS + 1) + this.level;
     this.news = Object.values(CREATURES)
@@ -250,10 +282,12 @@ export class Game {
 
   // The running factory becomes one tile of the next one, and the world gets smaller.
   fold() {
+    this.growth = this.need === Infinity ? 0 : Math.max(0, this.growth - this.need);
+    this.merging = false;
     const inside = this.topId;
     this.defs[inside].name = this.companyName();
     const id = String(this.tier + 1);
-    const def = createDef(id, "Parent Company", this.tier + 1);
+    const def = createDef(id, PARENTS[id], this.tier + 1);
     const lay = (x, y, d) => (def.cells[at(x, y)] = { part: "belt", d });
     lay(0, 0, 1), lay(1, 0, 1), lay(4, 0, 3), lay(3, 0, 3), lay(2, 0, 2), lay(2, 1, 2);
     lay(1, 2, 3), lay(0, 2, 3), lay(3, 2, 1), lay(4, 2, 1), lay(2, 3, 2), lay(2, 4, 2);
@@ -278,19 +312,24 @@ export class Game {
       creature.shrink *= FOLD_SCALE;
       creature.frozen = creature.lift = 0;
       creature.state = "walk";
+      creature.boss = false;
     }
     this.goods.forEach(move);
     this.goods.forEach((good) => (good.crumb = true));
     this.shots = [];
     this.patches = [];
+    this.shops = [];
+    this.bolts = [];
     this.tier++;
     this.level = 1;
     this.hp = HULL.hp;
     this.meal = { F: 0, P: 0, S: 0 };
     this.docks = {};
+    this.posts = {};
     this.spawnClock = {};
+    if (this.tier === LAST_CLASS) this.river = new River(this);
     this.news = Object.values(CREATURES)
-      .filter((kind) => kind.edible[0] === this.tier && kind.edible[1] === 1 && kind.home < this.tier)
+      .filter((kind) => !kind.boss && kind.edible[0] === this.tier && kind.edible[1] === 1 && kind.home < this.tier)
       .map((kind) => kind.name);
     this.emit("fold", { tier: this.tier, name: this.defs[inside].name });
     this.setMode("folding");
@@ -298,30 +337,45 @@ export class Game {
 
   companyName() {
     // Named after the most valuable thing it makes today, not what it started out making.
-    const sold = survey(this.defs, this.topId, 10).sides.flatMap((side) => side || []);
+    const sold = survey(this.defs, this.topId, 10).fired.flatMap((side) => side || []);
     const [best] = sold.sort((a, b) => b.product.price * b.rate - a.product.price * a.rate);
     const { ops, heart } = best ? peel(best.product) : { ops: [], heart: raw("F") };
     const first = ops.length ? LAYERS[ops[0]].adjective : "Plain";
-    return `${first} ${heart.kind ? CORES[heart.kind].name : "Goods"} ${this.rng.pick(["Holdings", "& Sons", "Group", "Partners", "Solutions"])}`;
+    const taken = Object.values(this.defs).map(({ name }) => name);
+    const endings = ["Holdings", "& Sons", "Group", "Partners", "Solutions"].filter((ending) => !taken.some((name) => name.endsWith(ending)));
+    return `${first} ${heart.kind ? CORES[heart.kind].name : "Goods"} ${this.rng.pick(endings)}`;
   }
 
   // Things the factory does to the outside world
 
   fire(side, lane, product) {
     const key = side * 10 + lane;
-    if (this.tick < (this.docks[key] || 0)) return false;
+    if (this.tick < (this.docks[key] || 0) || !this.launch(side, lane, product)) return false;
+    this.docks[key] = this.tick + DOCK.cooldown;
+    return true;
+  }
+
+  // Direct mail leaves by any hatch on its side, whichever factory it was posted in. The front is still for eating.
+  post(side, product) {
+    side ||= 2;
+    if (this.tick < (this.posts[side] || 0) || !this.launch(side, this.posted % GRID, product)) return false;
+    this.posts[side] = this.tick + DOCK.post;
+    this.posted++;
+    return true;
+  }
+
+  launch(side, lane, product) {
     const { player, half } = this;
     const facing = player.a + side * (Math.PI / 2);
     const target = this.targetFor(side, facing);
     if (!target) return false;
-    this.docks[key] = this.tick + DOCK.cooldown;
     // Where on the hull's edge this lane comes out, in the hull's own frame.
     const slide = ((lane + 0.5) / GRID - 0.5) * 1.72 * half;
     const [ahead, right] = side === 1 ? [-slide, half] : side === 3 ? [-slide, -half] : [-half, slide];
     const x = player.x + Math.cos(player.a) * ahead - Math.sin(player.a) * right;
     const y = player.y + Math.sin(player.a) * ahead + Math.cos(player.a) * right;
     const lead = Math.hypot(target.x - x, target.y - y) / SHOT.speed;
-    const speed = target.state === "strike" || target.frozen > 0 ? 0 : target.kind.speed * 0.5;
+    const speed = target.state !== "walk" || target.frozen > 0 || target.flow ? 0 : target.kind.speed * 0.5;
     const aim = Math.atan2(target.y + Math.sin(target.a) * speed * lead - y, target.x + Math.cos(target.a) * speed * lead - x);
     shoot(this, product, x, y, aim);
     const fired = (this.stats.fired[product.id] ??= { product, count: 0 });
@@ -345,11 +399,13 @@ export class Game {
       const dx = creature.x - player.x;
       const dy = creature.y - player.y;
       const gap = Math.hypot(dx, dy);
-      const far = gap + (creature.kind.boss && !isEdible(this, creature) ? 5 : 0);
+      const wide = creature.boss || creature.kind.bulk;
+      // Anything that's coming for you matters more than weather or water.
+      const far = gap - (creature.kind.bulk ? creature.r : 0) + (creature.flow ? 4 : creature.boss && !isEdible(this, creature) ? 5 : 0);
       if (far >= bestFar) continue;
       const off = Math.atan2(dy, dx) - facing;
       // The weather is so big that some of it is nearly always to one side, even when you drive straight at it.
-      const width = !creature.kind.boss ? 0 : gap <= creature.r ? Math.PI : Math.asin(creature.r / gap);
+      const width = !wide ? 0 : gap <= creature.r ? Math.PI : Math.asin(creature.r / gap);
       if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > DOCK.arc + width) continue;
       [best, bestFar] = [creature, far];
     }
@@ -383,7 +439,7 @@ export class Game {
     this.meal[kind] += amount;
     while (this.meal[kind] >= 1) {
       this.meal[kind]--;
-      this.stomach(ration([kind, kind, kind, kind], this.tier), CORES[kind].price * MOWN_GROWTH);
+      this.stomach(ration(new Array(4).fill(kind), this.tier), CORES[kind].price * MOWN_GROWTH);
     }
   }
 
@@ -399,13 +455,35 @@ export class Game {
     const { kind } = creature;
     this.stats.eaten[kind.name] = (this.stats.eaten[kind.name] || 0) + 1;
     this.emit("eat", { name: kind.name, x: creature.x, y: creature.y, r: creature.r, frozen: creature.frozen > 0 });
-    if (kind.home < this.tier) for (const core of kind.pack) this.swallow(core, 0.25);
-    else for (const [product, growth] of this.contents(kind)) this.stomach(product, growth);
-    if (kind.boss) {
-      this.stats.bare = this.ground.bareShare();
-      this.emit("won");
-      this.setMode("won");
-    }
+    if (kind.home < this.tier) {
+      const share = this.crumb(kind);
+      for (const core of kind.pack) this.swallow(core, share), this.grow(CORES[core].price * share * CRUMB_GROWTH);
+    } else for (const [product, growth] of this.contents(kind)) this.stomach(product, growth);
+    if (creature.boss) this.merging = true; // once this tick is over
+  }
+
+  // How much of a mouthful each thing in a smaller class's animal comes to.
+  crumb(kind) {
+    return (kind.crates || 1) * 4 ** (1 - this.tier);
+  }
+
+  // A frozen stretch of river, taken like any other frozen food. The rest closes over the gap.
+  sip(node) {
+    node.frozen = node.hp = 0;
+    node.state = "dry";
+    this.emit("eat", { name: node.kind.name, x: node.x, y: node.y, r: node.r, frozen: true });
+    for (const [product, growth] of this.contents(node.kind)) this.stomach(product, growth);
+  }
+
+  // The river goes down from the wet end to the spring, and then there's nothing left to eat.
+  drank(node, left) {
+    this.emit("drink", { x: node.x, y: node.y, left });
+    for (const [product, growth] of this.contents(node.kind)) this.stomach(product, growth);
+    if (left) return;
+    this.stats.eaten.River = 1;
+    this.stats.bare = this.ground.bareShare();
+    this.emit("won");
+    this.setMode("won");
   }
 
   // Some things take more than one mouthful.
@@ -428,21 +506,28 @@ export class Game {
   contents(kind) {
     if (this.tier === 1) return kind.pack.map((core) => [raw(core), CORES[core].price]);
     const growth = kind.pack.reduce((sum, core) => sum + CORES[core].price, 0) / 4;
-    return new Array(kind.crates || 1).fill([rawCrate(kind.pack), growth * 1.4]);
+    return new Array(kind.crates || 1).fill([ration(kind.pack, this.tier), growth * 1.4]);
   }
 
   damage(creature, amount, quiet = false) {
     if (creature.gone) return;
+    if (creature.state === "asleep") return this.wake(creature);
     creature.hp -= amount;
     if (!quiet) creature.flash = 5;
     if (creature.hp > 0) return;
-    if (creature.kind.boss && isEdible(this, creature)) {
+    if (creature.flow) {
+      if (creature.state === "dry") return;
+      creature.state = "dry";
+      creature.hp = 0;
+      return this.emit("dry", { x: creature.x, y: creature.y });
+    }
+    if (creature.boss && isEdible(this, creature)) {
       creature.state = "sunk";
       creature.t = 7;
       creature.hp = 0;
       return this.emit("sunk", { x: creature.x, y: creature.y });
     }
-    if (creature.kind.boss) {
+    if (creature.boss) {
       creature.state = "retreat";
       creature.t = 14;
       creature.hp = 1;
@@ -455,12 +540,36 @@ export class Game {
     this.drop(creature);
   }
 
+  wake(creature) {
+    change(creature, "waking", 1.5);
+    this.emit("wake", { x: creature.x, y: creature.y, r: creature.r });
+  }
+
+  // Bare ground turns to root. It ripens into something living if nobody cuts it.
+  takeRoot(px, py) {
+    const { ground, roots } = this;
+    const [x, y] = [Math.floor(px), Math.floor(py)];
+    if (ground.get(x, y) !== BARE || roots.size >= ROOTS.most) return;
+    ground.set(x, y, ROOT);
+    roots.set(y * ground.size + x, this.tick + ROOTS.ripen * 60);
+  }
+
+  ripen() {
+    const { ground, roots } = this;
+    for (const [index, when] of roots) {
+      if (when > this.tick) return; // they're in order of age
+      roots.delete(index);
+      if (ground.cells[index] === ROOT) ground.set(index % ground.size, Math.floor(index / ground.size), index % 7 < 2 ? BUSH : GRASS);
+    }
+  }
+
   drop(creature) {
-    const contents = creature.kind.home < this.tier ? creature.kind.pack.map((core) => [raw(core), 0]) : this.contents(creature.kind);
+    const crumb = creature.kind.home < this.tier;
+    const contents = crumb ? creature.kind.pack.map((core) => [raw(core), 0]) : this.contents(creature.kind);
     contents.forEach(([product, growth], i) => {
       const angle = (i / contents.length) * Math.PI * 2 + creature.a;
       const far = contents.length > 1 ? creature.r * 0.8 : 0;
-      this.goods.push({ id: this.nextId++, product, growth, x: creature.x + Math.cos(angle) * far, y: creature.y + Math.sin(angle) * far, t: 45, crumb: creature.kind.home < this.tier });
+      this.goods.push({ id: this.nextId++, product, growth, x: creature.x + Math.cos(angle) * far, y: creature.y + Math.sin(angle) * far, t: 45, crumb, share: crumb ? this.crumb(creature.kind) : 1 });
     });
     if (this.goods.length > 160) this.goods.splice(0, this.goods.length - 160);
   }
@@ -497,10 +606,17 @@ export class Game {
     runSpawns(this);
     stepCreatures(this);
     if (this.mode !== "drive") return;
+    if (this.river) {
+      this.ripen();
+      this.river.step(this, this.level === LEVELS);
+      if (this.mode !== "drive") return;
+    }
     stepShots(this);
+    stepShops(this);
     stepPatches(this);
     stepBolts(this);
     this.factory.tick(this.env);
+    if (this.merging && this.mode === "drive") return this.fold();
     if (this.mode === "drive" && this.growth >= this.need) this.levelUp();
   }
 
@@ -518,15 +634,35 @@ export class Game {
       const turn = Math.atan2(Math.sin(off), Math.cos(off));
       const rate = HULL.turn * TICK;
       player.a += Math.max(-rate, Math.min(rate, turn));
-      want = HULL.speed * push * Math.max(0.3, Math.cos(turn));
+      want = HULL.speed * push * Math.max(0.3, Math.cos(turn)) * this.footing();
     }
     const change = HULL.accel * TICK;
     player.v += Math.max(-change, Math.min(change, want - player.v));
     player.x += Math.cos(player.a) * player.v * TICK;
     player.y += Math.sin(player.a) * player.v * TICK;
+    if (this.push) {
+      player.x += this.push.x * TICK;
+      player.y += this.push.y * TICK;
+      this.push.x *= 0.93;
+      this.push.y *= 0.93;
+      if (Math.hypot(this.push.x, this.push.y) < 0.2) this.push = null;
+    }
     const edge = this.half + 0.9;
     player.x = Math.max(edge, Math.min(this.ground.size - edge, player.x));
     player.y = Math.max(edge, Math.min(this.ground.size - edge, player.y));
+  }
+
+  // Roots hold on to whatever they're under, and take some chewing, until they're produce.
+  footing() {
+    if (!this.roots.size || isEdible(this, { kind: CREATURES.root })) return 1;
+    const { player, half, ground } = this;
+    const cos = Math.cos(player.a);
+    const sin = Math.sin(player.a);
+    let under = 0;
+    for (const ahead of [-0.8, -0.2, 0.4]) for (const side of [-0.7, 0, 0.7]) if (ground.at(player.x + (cos * ahead - sin * side) * half, player.y + (sin * ahead + cos * side) * half) === ROOT) under++;
+    this.gripped = under > 1;
+    if (this.gripped) return ROOTS.grip;
+    return this.tick < (this.chewing || 0) ? ROOTS.chewy : 1;
   }
 
   mow() {
@@ -540,7 +676,7 @@ export class Game {
     for (let y = Math.floor(cy - reach); y <= cy + reach; y++) {
       for (let x = Math.floor(cx - reach); x <= cx + reach; x++) {
         const type = ground.get(x, y);
-        if (type <= BARE) continue;
+        if (type <= BARE || type === WATER) continue;
         const dx = x + 0.5 - player.x;
         const dy = y + 0.5 - player.y;
         const ahead = dx * cos + dy * sin;
@@ -549,7 +685,14 @@ export class Game {
         if (type === FENCE && this.tier === 1) continue;
         ground.set(x, y, BARE);
         cut++;
-        const { grass, flower, bush } = ground.info;
+        const { grass, flower, bush, root } = ground.info;
+        if (type === ROOT) {
+          this.chewing = this.tick + 8;
+          this.roots.delete(y * ground.size + x);
+          this.swallow("F", root);
+          this.emit("uproot", { x: x + 0.5, y: y + 0.5 });
+          continue;
+        }
         if (type === FLOWER) this.swallow("S", flower);
         this.swallow("F", type === BUSH ? bush : grass);
         if (type === BUSH) this.emit("fell", { x: x + 0.5, y: y + 0.5 });
@@ -569,7 +712,7 @@ export class Game {
       if (far < reach) {
         good.t = 0;
         this.emit("gather", { kind: good.product.kind });
-        if (good.crumb) this.swallow(good.product.kind, 0.25);
+        if (good.crumb) this.swallow(good.product.kind, good.share ?? 0.25);
         else this.stomach(good.product, good.growth);
       } else if (far < reach + 2.4) {
         good.x += (dx / far) * 9 * TICK;
@@ -585,7 +728,6 @@ export class Game {
     const jump = (tier, level) => {
       while (this.tier < tier || this.level < level) {
         this.setMode("drive");
-        this.growth = this.need;
         this.levelUp();
         if (this.mode === "folding") this.openFactory();
         else {
@@ -613,11 +755,33 @@ export class Game {
       fold: () => (jump(1, 7), (this.growth = this.need), this.levelUp()),
       county: () => jump(2, 1),
       storm: () => (jump(2, 5), spawn(this, "storm", this.player.x + 12, this.player.y)),
-      finale: () => (jump(2, 7), spawn(this, "storm", this.player.x + 16, this.player.y)),
+      weather: () => (jump(2, 7), spawn(this, "storm", this.player.x + 16, this.player.y)),
+      merger: () => (jump(2, 7), this.levelUp()),
+      region: () => jump(3, 1),
+      river: () => (jump(3, 2), this.beside(this.river.nodes[this.river.whole >> 1])),
+      hill: () => (jump(3, 3), spawn(this, "hill", this.player.x + 11, this.player.y)),
+      finale: () => (jump(3, 7), this.river.serve(this), this.beside(this.river.end)),
       dead: () => (this.setMode("drive"), this.hurt(1000, "Goose")),
     };
-    if (!places[name]) throw new Error(`No checkpoint "${name}". There are: ${Object.keys(places).join(", ")}`);
+    if (!Object.hasOwn(places, name)) throw new Error(`No checkpoint "${name}". There are: ${Object.keys(places).join(", ")}`);
     places[name]();
+  }
+
+  // Far enough from a point on the river to see it coming.
+  beside({ x, y }) {
+    const middle = this.ground.size / 2;
+    const away = Math.atan2(middle - y, middle - x);
+    Object.assign(this.player, { x: x + Math.cos(away) * 11, y: y + Math.sin(away) * 11, a: away + Math.PI });
+  }
+
+  // Every factory running inside the one we drive: how deep, how long, and what's on its lines.
+  generations(factory = this.mode === "build" ? this.trial : this.factory, depth = 1) {
+    return factory.cells.flatMap((cell) => {
+      if (cell?.part !== "sub") return [];
+      const { nested } = cell;
+      const carrying = nested.cells.flatMap((each) => (each ? each.slots.filter(({ item }) => item).map(({ item }) => item.id) : []));
+      return [{ depth, name: nested.def.name, ticks: nested.ticks, carrying }, ...this.generations(nested, depth + 1)];
+    });
   }
 
   snapshot() {
@@ -636,9 +800,15 @@ export class Game {
       bareGround: round(this.ground.bareShare()),
       creatures: this.creatures.map((c) => ({ name: c.kind.name, x: round(c.x), y: round(c.y), hp: round(c.hp), edible: isEdible(this, c), frozen: c.frozen > 0, state: c.state })),
       shots: this.shots.map((shot) => shot.product.id),
+      shops: this.shops.length,
+      ...(this.river && {
+        rootCells: this.roots.size,
+        river: { stretchesLeft: this.river.nodes.length, of: this.river.whole, onTheMenu: Boolean(this.river.served), swellDueIn: Number.isFinite(this.river.due) ? round(this.river.due) : null, dry: this.river.nodes.filter(({ state }) => state === "dry").length, wading: Boolean(this.river.wading), afloat: [...this.goods, ...this.creatures].filter(({ afloat }) => afloat === this.tick).length, course: this.river.nodes.filter((_, i) => i % 6 === 0).map(({ x, y }) => [round(x), round(y)]) },
+      }),
       goods: this.goods.length,
       patches: this.patches.length,
       spareParts: { ...this.pool },
+      subsidiaries: this.generations(),
       stats: { ...this.stats, fired: Object.fromEntries(Object.values(this.stats.fired).map(({ product, count }) => [product.id, count])) },
       events: this.log.slice(-15),
     };
@@ -646,10 +816,11 @@ export class Game {
     if (builder && this.mode === "build")
       state.factory = {
         looking: builder.def.name,
+        inside: builder.path.map((id) => this.defs[id].name),
         cursor: [builder.x, builder.y],
         hand: builder.hand,
         grid: gridText(builder.def),
-        leaves: Object.fromEntries(["", "right", "back", "left"].map((side, i) => [side, builder.report.sides[i]?.map(({ product, rate }) => `${describe(product)} ${rate.toFixed(2)}/s`)]).slice(1)),
+        leaves: Object.fromEntries(["", "right", "back", "left"].map((side, i) => [side, builder.report[builder.path.length > 1 ? "sides" : "fired"][i]?.map(({ product, rate }) => `${describe(product)} ${rate.toFixed(2)}/s`)]).slice(1)),
       };
     return state;
   }

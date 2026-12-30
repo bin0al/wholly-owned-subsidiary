@@ -108,7 +108,7 @@ export class Builder {
     const far = (index) => Math.abs((index % GRID) - 2) + Math.abs(Math.floor(index / GRID) - 2);
     const spots = this.def.cells.flatMap((cell, index) => (cell?.part === "belt" ? [index] : [])).sort((a, b) => far(a) - far(b));
     const value = (def) => {
-      const sides = survey({ ...this.defs, [def.id]: def }, def.id, 10).sides.map((side) => (side || []).reduce((sum, { product, rate }) => sum + product.price * rate, 0));
+      const sides = survey({ ...this.defs, [def.id]: def }, def.id, 10).fired.map((side) => (side || []).reduce((sum, { product, rate }) => sum + product.price * rate, 0));
       return sides.reduce((sum, side) => sum + side, 0) + sides.filter(Boolean).length * 100;
     };
     const now = value(this.def) * 0.98;

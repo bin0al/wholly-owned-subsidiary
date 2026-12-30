@@ -1,4 +1,5 @@
-// The land: a square of cells that only ever go from living to bare.
+// The land: a square of cells that go from living to bare. In the first two size
+// classes that's for good. In the third, roots and water bring it back.
 import { GROUND, FOLD_SCALE } from "../data/tuning.js";
 
 export const BARE = 0;
@@ -6,6 +7,8 @@ export const GRASS = 1;
 export const FLOWER = 2;
 export const BUSH = 3;
 export const FENCE = 4;
+export const ROOT = 5;
+export const WATER = 6;
 
 export class Ground {
   constructor(tier, seed) {

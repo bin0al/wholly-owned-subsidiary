@@ -16,9 +16,15 @@ export const CREATURES = {
   oak: { name: "Concerned Oak", home: 2, r: 1.15, hp: 420, speed: 1.7, damage: 16, edible: [2, 6], pack: ["F", "F", "S", "F"], crates: 3, ai: "chase" },
   bear: { name: "Bear", home: 2, r: 1.2, hp: 520, speed: 4.7, damage: 20, edible: [2, 7], pack: ["P", "P", "P", "P"], crates: 2, ai: "chase" },
   storm: { name: "Local Thunderstorm", home: 2, r: 4.2, hp: 2600, speed: 2.7, damage: 16, edible: [2, 7], pack: ["S", "S", "S", "S"], crates: 6, helpings: 5, helping: 420, ai: "storm", air: true, boss: true },
+
+  // Places, not animals. `bulk` means it moves you, not the other way round.
+  root: { name: "Root", home: 3, r: 0.5, hp: 150, speed: 2.7, damage: 9, edible: [3, 4], pack: ["F", "F", "F", "F"], ai: "root" },
+  molehill: { name: "Molehill", home: 3, r: 0.95, hp: 500, speed: 5.4, damage: 11, edible: [3, 6], pack: ["P", "F", "P", "S"], ai: "burrow" },
+  hill: { name: "Hill", home: 3, r: 3.1, hp: 4200, speed: 2.1, damage: 22, edible: [3, 7], pack: ["F", "P", "F", "S"], crates: 6, ai: "hill", bulk: true },
+  river: { name: "River", home: 3, r: 2.3, hp: 1100, speed: 3.3, damage: 7, edible: [3, 7], pack: ["S", "S", "P", "S"], ai: "river", bulk: true },
 };
 
-// What turns up at each level: [creature, seconds between arrivals, most alive at once].
+// What turns up at each level: [creature, seconds between arrivals, most alive at once, how many come together].
 export const WAVES = {
   1: {
     1: [["grub", 1.6, 10], ["beetle", 1.3, 12]],
@@ -37,5 +43,15 @@ export const WAVES = {
     5: [["boar", 1.4, 16], ["stag", 1.1, 20], ["oak", 5, 5], ["storm", 6, 1]],
     6: [["boar", 2, 12], ["stag", 1.4, 18], ["oak", 4, 7], ["bear", 4.5, 6], ["storm", 6, 1]],
     7: [["boar", 2.4, 10], ["stag", 1.8, 14], ["oak", 4, 7], ["bear", 3, 8], ["storm", 1, 1]],
+  },
+  // Everything from the class below, at its old size, in herds. The river is always there.
+  3: {
+    1: [["boar", 2, 40, 9], ["crow", 4, 24, 8], ["storm", 5, 5], ["root", 1.2, 12], ["hill", 5, 2]],
+    2: [["boar", 2.6, 30, 9], ["bear", 5, 18, 5], ["storm", 6, 5], ["root", 0.6, 24], ["hill", 6, 2]],
+    3: [["stag", 3, 28, 8], ["storm", 7, 4], ["root", 0.7, 22], ["molehill", 2.2, 6], ["hill", 7, 3]],
+    4: [["stag", 4, 21, 8], ["bear", 6, 15, 5], ["storm", 8, 4], ["root", 1.4, 14], ["molehill", 1.1, 14], ["hill", 7, 3]],
+    5: [["boar", 5, 27, 9], ["storm", 8, 4], ["root", 2, 10], ["molehill", 0.8, 20], ["hill", 6, 4]],
+    6: [["bear", 6, 15, 5], ["storm", 8, 4], ["root", 2, 10], ["molehill", 1.4, 14], ["hill", 4, 6]],
+    7: [["boar", 5, 27, 9], ["storm", 8, 4], ["root", 2.4, 10], ["molehill", 2.4, 10], ["hill", 9, 3]],
   },
 };

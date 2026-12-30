@@ -1,12 +1,13 @@
 // What nature does about you. Creatures never change their numbers; when you've
 // outgrown one, it stops hunting and starts running.
 import { CREATURES, WAVES } from "../data/creatures.js";
-import { HULL, LEVELS, TICK } from "../data/tuning.js";
-import { BARE } from "./ground.js";
+import { FOLD_SCALE, HILL, HULL, LEVELS, TICK } from "../data/tuning.js";
+import { BARE, WATER } from "./ground.js";
 
 const rank = ([tier, level]) => tier * (LEVELS + 1) + level;
 
-export function spawn(game, type, x, y, shrink = 1) {
+// Anything from a smaller size class turns up at the size it always was.
+export function spawn(game, type, x, y, shrink = FOLD_SCALE ** Math.max(0, game.tier - CREATURES[type].home)) {
   const kind = CREATURES[type];
   const creature = {
     id: game.nextId++,
@@ -20,7 +21,8 @@ export function spawn(game, type, x, y, shrink = 1) {
     a: game.rng.range(0, Math.PI * 2),
     kx: 0,
     ky: 0,
-    state: "walk",
+    boss: Boolean(kind.boss) && shrink === 1, // yesterday's weather is a puff of steam
+    state: kind.ai === "hill" ? "asleep" : "walk",
     t: game.rng.range(0.2, 1.4),
     bite: 0,
     frozen: 0,
@@ -35,22 +37,29 @@ export function spawn(game, type, x, y, shrink = 1) {
 
 export const isEdible = (game, creature) => rank(creature.kind.edible) <= rank([game.tier, game.level]);
 
-// The weather is on the menu before it's within reach: it has to be shot down first.
-export const isTarget = (game, creature) => creature.state !== "retreat" && creature.state !== "sunk" && (!isEdible(game, creature) || Boolean(creature.kind.boss));
+// Nothing can touch what's underground.
+export const isHidden = (creature) => creature.state === "under";
+
+// The weather is on the menu before it's within reach: it has to be shot down first. A river can always be boiled dry.
+const AWAY = ["retreat", "sunk", "under", "asleep", "dry"];
+export const isTarget = (game, creature) => !AWAY.includes(creature.state) && (!isEdible(game, creature) || Boolean(creature.boss || creature.flow));
 
 // Frozen food keeps: you can get it down up to two levels early.
 export const canSwallow = (game, creature) =>
-  (isEdible(game, creature) && (!creature.kind.boss || creature.state === "sunk")) || (creature.frozen > 0 && !creature.kind.boss && rank(creature.kind.edible) <= rank([game.tier, game.level]) + 2);
+  !isHidden(creature) && ((isEdible(game, creature) && (!creature.boss || creature.state === "sunk")) || (creature.frozen > 0 && !creature.boss && rank(creature.kind.edible) <= rank([game.tier, game.level]) + 2));
 
 // Only living ground sends anything.
 export function runSpawns(game) {
-  for (const [type, every, most] of WAVES[game.tier][game.level]) {
+  for (const [type, every, most, herd = 1] of WAVES[game.tier][game.level]) {
     game.spawnClock[type] = (game.spawnClock[type] ?? every * 0.4) - TICK;
     if (game.spawnClock[type] > 0) continue;
     game.spawnClock[type] = every;
     if (game.creatures.filter((creature) => creature.type === type).length >= most) continue;
-    const spot = findLivingGround(game, CREATURES[type].boss ? 30 : 17);
-    if (spot) spawn(game, type, spot.x, spot.y);
+    const kind = CREATURES[type];
+    const spot = findLivingGround(game, kind.boss && kind.home === game.tier ? 30 : kind.bulk ? 25 : 17);
+    if (!spot) continue;
+    const { a } = spawn(game, type, spot.x, spot.y);
+    for (let i = 1; i < herd; i++) spawn(game, type, spot.x + game.rng.range(-1.8, 1.8), spot.y + game.rng.range(-1.8, 1.8)).a = a;
   }
 }
 
@@ -60,7 +69,8 @@ function findLivingGround(game, distance) {
     const angle = game.rng.range(0, Math.PI * 2);
     const far = distance + game.rng.range(0, 5) + tries * 0.8;
     const spot = { x: x + Math.cos(angle) * far, y: y + Math.sin(angle) * far };
-    if (game.ground.at(spot.x, spot.y) > BARE) return spot;
+    const type = game.ground.at(spot.x, spot.y);
+    if (type > BARE && type !== WATER) return spot;
   }
   return null;
 }
@@ -68,6 +78,7 @@ function findLivingGround(game, distance) {
 export function stepCreatures(game) {
   const { player } = game;
   game.hash = hashCreatures(game.creatures);
+  game.bulk = [...game.creatures.filter(({ kind }) => kind.bulk), ...(game.river?.nodes || [])];
   for (const creature of game.creatures) {
     if (creature.gone) continue;
     if (creature.bite > 0) creature.bite -= TICK;
@@ -83,15 +94,17 @@ export function stepCreatures(game) {
     if (creature.frozen > 0) creature.frozen -= TICK;
     else {
       const pace = (creature.slow > 0 ? 0.45 : 1) * TICK;
-      const move = isEdible(game, creature) && !["wander", "storm"].includes(creature.kind.ai) ? flee : AI[creature.kind.ai];
+      const beaten = isEdible(game, creature);
+      if (beaten && isHidden(creature)) change(creature, "walk", 1);
+      const move = beaten && creature.kind.ai !== "wander" && !creature.boss && creature.state !== "asleep" ? flee : AI[creature.kind.ai];
       creature.t -= TICK;
       move(game, creature, dx / far, dy / far, far, pace);
-      if (!creature.kind.air) separate(game, creature);
+      if (!creature.kind.air && !creature.kind.bulk && !isHidden(creature)) separate(game, creature);
     }
     const edge = game.ground.size - 1.2;
     creature.x = Math.max(1.2, Math.min(edge, creature.x));
     creature.y = Math.max(1.2, Math.min(edge, creature.y));
-    if (far > 44 && !creature.kind.boss) creature.gone = true;
+    if (far > 44 && !creature.boss) creature.gone = true;
     else meetHull(game, creature);
   }
   game.creatures = game.creatures.filter((creature) => !creature.gone);
@@ -186,6 +199,55 @@ const AI = {
     }
   },
 
+  // Comes for you across bare ground and leaves itself behind. Under living ground it hardly shows, and it's quicker.
+  root(game, creature, dx, dy, far, pace) {
+    const want = Math.atan2(dy, dx) + Math.sin(game.tick * 0.03 + creature.id * 1.7) * 0.75;
+    const off = Math.atan2(Math.sin(want - creature.a), Math.cos(want - creature.a));
+    const heading = creature.a + Math.max(-0.07, Math.min(0.07, off));
+    const open = game.ground.at(creature.x, creature.y) === BARE;
+    walk(creature, Math.cos(heading), Math.sin(heading), creature.kind.speed * (open ? 1 : 1.5) * pace);
+    game.takeRoot(creature.x, creature.y);
+    const beside = creature.spin * (game.tick % 40 < 20 ? 0.8 : -0.8);
+    game.takeRoot(creature.x - Math.sin(heading) * beside, creature.y + Math.cos(heading) * beside);
+  },
+
+  // Goes under, comes up where you're about to be, and stands there for a while.
+  burrow(game, creature, dx, dy, far, pace) {
+    const { player, half } = game;
+    if (creature.state === "walk") change(creature, "under", game.rng.range(0.4, 1.6));
+    else if (creature.state === "under") {
+      if (far > 1) walk(creature, dx, dy, creature.kind.speed * pace);
+      if (creature.t > 0 || far > 6) return;
+      const lead = 0.55 + game.rng.range(-0.2, 0.3);
+      creature.x = player.x + Math.cos(player.a) * player.v * lead + game.rng.range(-1.6, 1.6);
+      creature.y = player.y + Math.sin(player.a) * player.v * lead + game.rng.range(-1.6, 1.6);
+      change(creature, "windup", 0.85);
+    } else if (creature.state === "windup") {
+      if (creature.t > 0) return;
+      change(creature, "stand", 3.4);
+      game.emit("erupt", { x: creature.x, y: creature.y, r: creature.r });
+      if (far < creature.r + half + 0.35) game.hurt(creature.kind.damage, creature.kind.name);
+      creature.bite = 1.5;
+    } else if (creature.t <= 0) change(creature, "under", game.rng.range(0.8, 2.2));
+  },
+
+  // Scenery, until you get too close.
+  hill(game, creature, dx, dy, far, pace) {
+    const reach = creature.r + game.half;
+    if (creature.state === "asleep") {
+      if (game.level >= HILL.wakes && far < reach + HILL.near) game.wake(creature);
+    } else if (creature.state === "waking") {
+      if (creature.t <= 0) change(creature, "walk", 0.8);
+    } else if (creature.state === "walk") {
+      walk(creature, dx, dy, creature.kind.speed * pace);
+      if (creature.t <= 0 && far < reach + 2.6) change(creature, "windup", HILL.windup);
+    } else if (creature.t <= 0) {
+      game.emit("slam", { x: creature.x, y: creature.y, r: HILL.slam });
+      if (far < HILL.slam + game.half * 0.6) game.hurt(creature.kind.damage, creature.kind.name);
+      change(creature, "walk", 2.4);
+    }
+  },
+
   // Follows overhead and drops lightning where you're about to be.
   storm(game, creature, dx, dy, far, pace) {
     if (creature.state === "retreat") {
@@ -218,7 +280,7 @@ const AI = {
   },
 };
 
-function change(creature, state, seconds) {
+export function change(creature, state, seconds) {
   creature.state = state;
   creature.t = seconds;
 }
@@ -237,6 +299,7 @@ export function stepBolts(game) {
 }
 
 function meetHull(game, creature) {
+  if (isHidden(creature) || (creature.kind.ai === "burrow" && creature.state === "windup")) return;
   const { player, half, mouth } = game;
   const cos = Math.cos(player.a);
   const sin = Math.sin(player.a);
@@ -245,7 +308,7 @@ function meetHull(game, creature) {
   const ahead = dx * cos + dy * sin;
   const side = -dx * sin + dy * cos;
   const swallow = canSwallow(game, creature);
-  if (creature.kind.boss) {
+  if (creature.boss) {
     if (swallow && creature.bite <= 0 && ahead > 0 && Math.hypot(dx, dy) < half + 1.8) game.nibble(creature);
     return;
   }
@@ -268,12 +331,16 @@ function meetHull(game, creature) {
     ny = side;
     gap = Math.hypot(nx, ny) || 1;
   }
-  if (!creature.kind.air && !(creature.lift > 0.6)) {
+  if (creature.kind.bulk) {
+    const push = creature.r - Math.min(gap, creature.r);
+    player.x -= ((nx * cos - ny * sin) / gap) * push;
+    player.y -= ((nx * sin + ny * cos) / gap) * push;
+  } else if (!creature.kind.air && !(creature.lift > 0.6)) {
     const push = (creature.r - Math.min(gap, creature.r)) * 0.5;
     creature.x += ((nx * cos - ny * sin) / gap) * push;
     creature.y += ((nx * sin + ny * cos) / gap) * push;
   }
-  if (creature.bite > 0 || creature.frozen > 0 || !creature.kind.damage || isEdible(game, creature)) return;
+  if (creature.bite > 0 || creature.frozen > 0 || !creature.kind.damage || isEdible(game, creature) || creature.kind.bulk) return;
   creature.bite = 0.75;
   game.hurt(creature.kind.damage, creature.kind.name);
   if (creature.state === "strike") change(creature, "walk", 1.2);
@@ -285,6 +352,7 @@ const key = (x, y) => Math.floor(x / CELL) * 4096 + Math.floor(y / CELL);
 export function hashCreatures(creatures) {
   const hash = new Map();
   for (const creature of creatures) {
+    if (creature.kind.bulk) continue; // too big for the buckets
     const k = key(creature.x, creature.y);
     const bucket = hash.get(k);
     if (bucket) bucket.push(creature);
@@ -299,11 +367,12 @@ export function* near(game, x, y, radius) {
       const bucket = game.hash.get(cx * 4096 + cy);
       if (bucket) for (const creature of bucket) if (!creature.gone) yield creature;
     }
+  for (const big of game.bulk) if (!big.gone && Math.hypot(big.x - x, big.y - y) < radius + big.r) yield big;
 }
 
 function separate(game, creature) {
   for (const other of near(game, creature.x, creature.y, creature.r + 0.8)) {
-    if (other === creature || other.kind.air) continue;
+    if (other === creature || other.kind.air || other.flow || isHidden(other)) continue;
     const dx = creature.x - other.x;
     const dy = creature.y - other.y;
     const gap = Math.hypot(dx, dy) || 0.01;

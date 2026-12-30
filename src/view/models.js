@@ -4,6 +4,7 @@ import { LAYERS, CORES, PARTS } from "../data/parts.js";
 
 const { black, paper, steel, steelDark, hull, hullDark, board, boardDark, carton } = INK;
 const A = 1; // takes the copy's accent colour
+const BARK = 0x7a5a3c;
 
 const legs = (ink, xs, z, h, w = 0.14) => xs.flatMap((x) => [-z, z].map((side) => piece(box(w, h, w), ink, { at: [x, h / 2, side] })));
 
@@ -11,6 +12,7 @@ const legs = (ink, xs, z, h, w = 0.14) => xs.flatMap((x) => [-z, z].map((side) =
 export const NATURAL = {
   grub: 0xf0d9b5, beetle: 0x2f7f86, wasp: 0xe9c46a, toad: 0x7fa650, hedgehog: 0x8a6b52, goose: 0xc9d2d6, crow: 0x5b6480,
   boar: 0x8a5a44, stag: 0xc58f5c, oak: 0x3f8f4f, bear: 0x7a5236, storm: 0xaab4c4,
+  root: 0x7a5a3c, molehill: 0x8a6a48, hill: 0x6d5a48,
 };
 
 export const creatures = {
@@ -111,7 +113,43 @@ export const creatures = {
     ...[[0, 0, 0, 0.62], [0.55, -0.05, 0.2, 0.45], [-0.55, 0, 0.15, 0.48], [0.2, 0.05, -0.5, 0.45], [-0.25, -0.02, 0.55, 0.42], [-0.35, 0.05, -0.42, 0.4], [0.45, 0, 0.6, 0.3], [0.8, -0.06, -0.25, 0.28]].map(([x, y, z, r]) => piece(ball(r), 0xb8c2d2, { at: [x, y, z], size: [1, 0.62, 1] })),
     ...[[0, 0], [0.45, 0.2], [-0.45, 0.2], [0.1, -0.4]].map(([x, z]) => piece(ball(0.36), black, { at: [x, -0.2, z], size: [1, 0.45, 1], accent: A })),
   ]),
+  // The growing end: it rears up, thorns first.
+  root: () => shape([
+    piece(tube(0.3, 0.42, 1.3, 6), BARK, { at: [-1.0, 0.25, 0], turn: [0, 0, -Math.PI / 2 + 0.12] }),
+    piece(tube(0.22, 0.32, 1.1, 6), BARK, { at: [-0.05, 0.62, 0], turn: [0, 0, -0.95] }),
+    piece(cone(0.26, 1.1, 6), black, { at: [0.72, 0.92, 0], turn: [0, 0, -1.75], accent: A }),
+    ...[[-0.75, 0.62, 0.3], [-0.2, 0.95, -0.28], [0.15, 0.98, 0.3], [-1.2, 0.5, -0.3]].map(([x, y, z]) => piece(cone(0.12, 0.55, 4), black, { at: [x, y, z], turn: [z * 2.4, 0, 0.3], accent: A })),
+  ]),
+  // A mound that has just come up, and is looking at you.
+  molehill: () => shape([
+    piece(cone(1.05, 1.15, 9), 0x8a6a48, { at: [0, 0.55, 0] }),
+    piece(ball(0.52), 0x6d4e30, { at: [0, 0.98, 0], size: [1, 0.5, 1] }),
+    ...[-1, 1].flatMap((s) => [piece(ball(0.17), paper, { at: [0.42, 0.95, s * 0.2] }), piece(ball(0.08), black, { at: [0.56, 0.97, s * 0.2] })]),
+    ...[0, 1, 2, 3, 4, 5, 6].map((i) => piece(box(0.36, 0.26, 0.3), black, { at: [Math.cos(i * 0.9 + 0.3) * 1.02, 0.13, Math.sin(i * 0.9 + 0.3) * 1.02], turn: [0, i * 1.3, 0.2], accent: A })),
+  ]),
+  // The same hill twice. Lying down it's scenery; standing up there's something under it.
+  hillAsleep: () => shape(hillside(0)),
+  hill: () => shape([
+    ...hillside(0.42),
+    piece(tube(0.93, 0.7, 0.34, 11), black, { at: [0, 0.36, 0], accent: A }),
+    piece(tube(0.7, 0.5, 0.2, 9), 0x4a3a33, { at: [0, 0.14, 0] }),
+    ...[[0.62, 0.5], [0.62, -0.5], [-0.62, 0.5], [-0.62, -0.5]].map(([x, z]) => piece(tube(0.17, 0.24, 0.42, 6), 0x6d5a48, { at: [x, 0.17, z] })),
+    ...[-1, 1].flatMap((s) => [
+      piece(ball(0.17), paper, { at: [0.86, 0.6, s * 0.27] }),
+      piece(ball(0.08), black, { at: [1.0, 0.61, s * 0.26] }),
+      piece(box(0.2, 0.09, 0.36), INK.lushDark, { at: [0.88, 0.79, s * 0.28], turn: [s * -0.35, 0, -0.2] }),
+    ]),
+  ]),
 };
+
+function hillside(up) {
+  const tree = (x, z, h) => [piece(tube(0.02, 0.03, 0.12, 5), BARK, { at: [x, up + h + 0.05, z] }), piece(cone(0.1, 0.24, 6), INK.lushDark, { at: [x, up + h + 0.22, z] })];
+  return [
+    piece(ball(1, 2), 0x4b9a52, { at: [0, up, 0], size: [1, 0.62, 1] }),
+    piece(ball(0.62, 2), 0x7aa84a, { at: [-0.12, up + 0.24, 0.05], size: [1, 0.68, 1] }),
+    ...[[0.35, 0.5, 0.42], [-0.5, 0.42, 0.42], [-0.62, -0.35, 0.4], [0.2, -0.62, 0.42], [0.05, 0.1, 0.62], [-0.28, -0.12, 0.61], [0.5, -0.12, 0.47]].flatMap(([x, z, h]) => tree(x, z, h)),
+  ];
+}
 
 export const flora = {
   tuft: () => shape([[-0.12, 0.05, 0.3, 0.42], [0.1, -0.1, -0.25, 0.52], [0.02, 0.14, 0.12, 0.36]].map(([x, z, lean, h]) => piece(cone(0.085, h, 3), 0xffffff, { at: [x, h / 2, z], turn: [lean, 0, lean * 0.7], accent: A }))),
@@ -122,6 +160,11 @@ export const flora = {
   ]),
   bush: () => shape([piece(ball(0.52), 0xffffff, { at: [0, 0.38, 0], size: [1, 0.85, 1], accent: A }), piece(ball(0.34), 0xffffff, { at: [0.3, 0.55, 0.18], accent: A })]),
   tree: () => shape([piece(tube(0.09, 0.13, 0.5, 5), 0x7a5a3c, { at: [0, 0.25, 0] }), piece(cone(0.5, 0.85, 7), 0xffffff, { at: [0, 0.85, 0], accent: A }), piece(cone(0.36, 0.7, 7), 0xffffff, { at: [0, 1.3, 0], accent: A })]),
+  // From above, a wood. Three of them to a cell at this scale would be too many to count.
+  forest: () => shape([[0, 0, 1], [0.27, 0.2, 0.72], [-0.25, 0.17, 0.78], [0.05, -0.29, 0.8]].flatMap(([x, z, s]) => [piece(tube(0.05 * s, 0.07 * s, 0.24 * s, 4), BARK, { at: [x, 0.12 * s, z] }), piece(cone(0.25 * s, 0.62 * s, 6), 0xffffff, { at: [x, 0.52 * s, z], accent: A })])),
+  // One arm of a root, from the middle of its cell toward the next.
+  root: () => shape([piece(tube(0.11, 0.15, 0.62, 5), BARK, { at: [0.24, 0.17, 0], turn: [0, 0, -Math.PI / 2 + 0.42] }), piece(tube(0.13, 0.11, 0.6, 5), 0x8f6d4a, { at: [0.76, 0.18, 0], turn: [0, 0, -Math.PI / 2 - 0.38] }), piece(ball(0.17), BARK, { at: [0, 0.08, 0] })]),
+  spring: () => shape([0, 1, 2, 3, 4, 5, 6].map((i) => piece(ball(0.42), i % 2 ? steel : steelDark, { at: [Math.cos(i * 0.9 + 0.5) * 1.05, 0.2, Math.sin(i * 0.9 + 0.5) * 1.05], size: [1, 0.8 + (i % 3) * 0.25, 1], turn: [0, i, 0] }))),
   fence: () => shape([piece(box(0.16, 0.95, 0.12), paper, { at: [0, 0.47, 0] }), piece(cone(0.12, 0.2, 4), paper, { at: [0, 1.03, 0] }), piece(box(1.02, 0.14, 0.07), paper, { at: [0, 0.68, 0] }), piece(box(1.02, 0.14, 0.07), paper, { at: [0, 0.32, 0] })]),
 };
 
@@ -151,6 +194,11 @@ export const machine = {
   press: () => shape([piece(box(2.1, 0.5, 2.1), steel, { at: [0, 0.25, 0] }), piece(box(2.2, 0.16, 2.2), black, { at: [0, 0, 0] }), piece(tube(0.4, 0.4, 5, 8), steelDark, { at: [0, 2.9, 0] })]),
 };
 
+// A striped awning, sloping to both sides.
+function awning(h, wide) {
+  return [-1, 1].flatMap((s) => [0, 1, 2, 3, 4].map((i) => piece(box(wide / 5, 0.04, wide * 0.66), i % 2 ? paper : LAYERS.shop.ink, { at: [-0.06 + (i - 2) * (wide / 5), h + 0.03, s * wide * 0.3], turn: [s * 0.45, 0, 0] })));
+}
+
 // Factory parts fill a cell one unit across, and work toward +x.
 const arrow = (ink, at, size = 1) => piece(cone(0.13 * size, 0.2 * size, 3), ink, { at, turn: [0, 0, -Math.PI / 2], size: [1, 1, 1] });
 const body = (ink, ...more) => () => shape([
@@ -174,6 +222,10 @@ export const parts = {
   brand: body(LAYERS.brand.ink, piece(tube(0.27, 0.27, 0.1, 12), paper, { at: [-0.06, 0.58, 0] }), piece(tube(0.15, 0.15, 0.14, 12), LAYERS.brand.ink, { at: [-0.06, 0.59, 0] })),
   fun: body(LAYERS.fun.ink, piece(box(0.6, 0.09, 0.12), black, { at: [-0.06, 0.59, 0], turn: [0, 0.78, 0] }), piece(box(0.6, 0.09, 0.12), black, { at: [-0.06, 0.59, 0], turn: [0, -0.78, 0] })),
   ice: body(LAYERS.ice.ink, ...[0, 1, 2].map((i) => piece(box(0.58, 0.09, 0.09), 0x3d8fb0, { at: [-0.06, 0.59, 0], turn: [0, (i * Math.PI) / 3, 0] }))),
+  shop: body(LAYERS.shop.ink, ...awning(0.62, 0.5)),
+  unbox: body(0xe3c793, piece(box(0.5, 0.2, 0.5), carton, { at: [-0.06, 0.62, 0] }), piece(box(0.4, 0.02, 0.4), black, { at: [-0.06, 0.725, 0] }), ...[-1, 1].flatMap((s) => [piece(box(0.46, 0.03, 0.2), board, { at: [-0.06, 0.74, s * 0.33], turn: [s * -0.5, 0, 0] }), piece(box(0.2, 0.03, 0.46), board, { at: [-0.06 + s * 0.33, 0.74, 0], turn: [0, 0, s * 0.5] })])),
+  // A letter box, with a letter in it.
+  mail: body(paper, piece(box(0.5, 0.1, 0.66), hull, { at: [-0.08, 0.58, 0] }), piece(box(0.12, 0.03, 0.5), black, { at: [0.02, 0.635, 0] }), piece(box(0.1, 0.24, 0.38), paper, { at: [0.02, 0.7, 0] })),
   bundle: body(carton, piece(box(0.44, 0.05, 0.44), boardDark, { at: [-0.06, 0.57, 0] }), ...[-1, 1].flatMap((s) => [piece(box(0.44, 0.03, 0.2), board, { at: [-0.06, 0.62, s * 0.31], turn: [s * 0.5, 0, 0] })])),
   repair: () => shape([piece(box(0.92, 0.42, 0.92), hull, { at: [0, 0.21, 0] }), piece(box(0.6, 0.08, 0.2), paper, { at: [0, 0.45, 0] }), piece(box(0.2, 0.08, 0.6), paper, { at: [0, 0.45, 0] })]),
   dividend: body(black, piece(box(0.6, 0.06, 0.6), 0x44414b, { at: [-0.06, 0.56, 0] }), piece(tube(0.2, 0.2, 0.12, 12), 0xffffff, { at: [-0.06, 0.6, 0] }), piece(box(0.05, 0.14, 0.24), black, { at: [-0.06, 0.62, 0] })),
@@ -212,6 +264,7 @@ export const effects = {
   disc: () => shape([piece(disc(1), 0xffffff, { accent: A })]),
   flame: () => shape([piece(cone(0.3, 1, 5), 0xffffff, { at: [0, 0.5, 0], accent: A })]),
   ice: () => shape([piece(box(2, 1.9, 2), 0xffffff, { at: [0, 0.95, 0], accent: A })]),
+  stall: () => shape([piece(box(1.1, 0.42, 0.8), carton, { at: [0, 0.21, 0] }), piece(box(1.2, 0.06, 0.95), board, { at: [0, 0.45, 0] }), ...[-1, 1].flatMap((x) => [-1, 1].map((z) => piece(box(0.07, 1.1, 0.07), black, { at: [x * 0.52, 0.55, z * 0.42] }))), ...awning(1.12, 1.3)]),
   bolt: () => shape([[0, 0, 0.5], [0.35, 1, -0.6], [0.05, 2, 0.6], [0.4, 3, -0.6], [0.05, 4, 0.5], [0.3, 5, -0.4]].map(([x, y, lean]) => piece(box(0.22, 1.15, 0.22), 0xffffff, { at: [x, y + 0.5, 0], turn: [0, 0, lean], accent: A }))),
 };
 
