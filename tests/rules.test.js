@@ -9,6 +9,7 @@ import { spawn, isEdible, isTarget, canSwallow, hashCreatures } from "../src/sim
 import { shoot } from "../src/sim/shots.js";
 import { CREATURES, WAVES } from "../src/data/creatures.js";
 import { CARD_PARTS, LAYERS } from "../src/data/parts.js";
+import { Demo } from "../src/view/demo.js";
 
 const line = (def, ...cells) => cells.forEach(([x, y, d, part = "belt", sub]) => (def.cells[at(x, y)] = { part, d, sub }));
 const driving = (seed = 1) => {
@@ -374,5 +375,61 @@ test("a new part is offered where one press leaves the guns firing", () => {
       game.builder.press(), game.builder.release();
       assert.ok(firing() >= before, `${part} at ${place}`);
     }
+  }
+});
+
+test("a belt knows which sides feed it, so it can be drawn joining them", () => {
+  const def = createDef("t", "Test", 1);
+  // Down from the fibre chute, round a corner, joined from above by the protein line, which crosses a bridge.
+  line(def, [0, 0, 2], [0, 1, 2], [0, 2, 1], [1, 2, 1], [2, 2, 1], [2, 0, 2], [2, 1, 2, "bridge"], [3, 1, 2], [3, 2, 1], [4, 4, 0]);
+  const factory = new Factory({ t: def }, "t");
+  const feeds = (x, y) => factory.cells[at(x, y)].feeds;
+  assert.deepEqual(feeds(0, 0), [0]); // the chute
+  assert.deepEqual(feeds(0, 2), [0]); // a corner
+  assert.deepEqual(feeds(1, 2), [3]);
+  assert.deepEqual(feeds(2, 2), [0, 3]); // a join, through the bridge
+  assert.deepEqual(feeds(3, 1), []); // nothing crosses the bridge that way
+  assert.deepEqual(feeds(4, 4), []);
+});
+
+test("barrels follow the layout while it's being edited", () => {
+  const game = driving();
+  game.openFactory();
+  game.step();
+  assert.deepEqual(game.trial.outlets(), [[3, 2], [1, 2]]);
+  game.builder.setCursor(1, 4);
+  game.builder.press(), game.builder.release();
+  game.step();
+  assert.deepEqual(game.trial.outlets(), [[3, 2], [1, 2], [2, 1]]);
+});
+
+test("lightning that was falling when you opened the factory gives you a moment on the way out", () => {
+  const game = driving();
+  game.bolts.push({ x: game.player.x, y: game.player.y, r: 1.7, t: 0.02, whole: 1, damage: 9, fromX: 0, fromY: 0 });
+  game.openFactory();
+  run(game, 200);
+  game.resume();
+  run(game, 30);
+  assert.equal(game.hp, 100);
+  run(game, 30);
+  assert.ok(game.hp < 100);
+});
+
+test("every card's demonstration shows something happening", () => {
+  const game = new Game(6);
+  game.checkpoint("county");
+  for (const hand of [...CARD_PARTS, "sub:1"]) {
+    const demo = new Demo(hand, game.defs);
+    const start = demo.creatures.map(({ hp }) => hp);
+    let struck = 0;
+    let frozen = false;
+    for (let i = 0; i < demo.scene.end; i++) {
+      demo.tick();
+      struck = Math.max(struck, start.length - demo.creatures.filter((foe, n) => foe.hp === start[n]).length);
+      frozen ||= demo.creatures.some((foe) => foe.frozen > 0);
+    }
+    if (start.length) assert.ok(struck >= 2, `${hand} touched ${struck}`);
+    else assert.ok(demo.script.sends || demo.full > 0.5, hand);
+    assert.equal(frozen, hand === "ice", hand);
   }
 });

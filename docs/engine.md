@@ -28,4 +28,5 @@ Add one line each time something behaves differently than expected: what happene
 - The browser can draw a frame before the first tick, but the harness always ticks first. Anything the view needs has to be ready in its constructor. `play smoke` runs the page without the harness, so run it before every push.
 - A key or stick held through a change of scene was meant for the last scene. `Input.sync` keeps it from moving a cursor, and lets it carry on steering.
 - Two harness sessions at once need different `PLAY_SESSION` names.
+- Frame times measured with `readPixels` swing between 7 and 18 ms for the same scene as the graphics card changes speed. Compare against the old version in turns, more than once, before blaming a change.
 - `play stop` closes the browser, so take the screenshots first.

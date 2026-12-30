@@ -199,6 +199,8 @@ export class Game {
   resume() {
     this.builder.drag = null;
     this.offer = null;
+    // The warnings were out of sight, so what's on its way takes a moment longer to land.
+    for (const bolt of this.bolts) bolt.t = Math.max(bolt.t, Math.min(bolt.whole, 0.7));
     this.setMode("drive");
   }
 
@@ -325,7 +327,7 @@ export class Game {
     const fired = (this.stats.fired[product.id] ??= { product, count: 0 });
     fired.count++;
     this.stats.shots++;
-    this.emit("fire", { side, x, y, kind: product.kind, layers: product.layers, mass: product.mass });
+    this.emit("fire", { side, lane, x, y, kind: product.kind, layers: product.layers, mass: product.mass });
     return true;
   }
 

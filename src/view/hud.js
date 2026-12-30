@@ -3,7 +3,8 @@ import { GROUND, HULL, LEVELS, FOLD_TICKS } from "../data/tuning.js";
 import { PARTS } from "../data/parts.js";
 import { describe, raw } from "../sim/product.js";
 import { isEdible } from "../sim/creatures.js";
-import { partIcon, productIcon, example } from "./icons.js";
+import { partIcon, productIcon } from "./icons.js";
+import { Demo } from "./demo.js";
 
 const BUTTONS = {
   keys: { place: "Space", back: "Esc", remove: "X", rotate: "R", cycle: "Q E", factory: "Tab", move: "WASD" },
@@ -67,7 +68,26 @@ export class Hud {
     else if (act === "menu") (game.menu = Number(value)), game.press("place");
   }
 
+  // The highlighted card shows its machine working. The others hold still.
+  demonstrate() {
+    const { game } = this;
+    if (game.mode !== "pick") return;
+    if (this.dealt !== game.cards) {
+      this.dealt = game.cards;
+      this.demos = game.cards.map((card) => new Demo(card, game.defs));
+      this.demos.forEach((demo) => demo.pause());
+      this.showing = -1;
+    }
+    if (this.showing !== game.menu) {
+      this.demos[this.showing]?.pause();
+      this.showing = game.menu;
+      this.demos[this.showing].reset();
+    }
+    this.demos[this.showing].tick();
+  }
+
   advance(events) {
+    this.demonstrate();
     if (this.claim && --this.claim.t <= 0) this.claim = null;
     for (const { type, by, amount } of events) {
       if (type !== "hurt") continue;
@@ -98,6 +118,7 @@ export class Hud {
     this.point();
     const screens = { title: this.title, pick: this.pick, build: this.build, paused: this.paused, folding: this.folding, dead: this.report, won: this.report };
     this.write(this.screen, screens[game.mode]?.call(this) || "");
+    if (game.mode === "pick" && this.dealt === game.cards) for (const canvas of this.screen.querySelectorAll("canvas")) this.demos[canvas.dataset.demo].paint(canvas);
   }
 
   // The last thing on the menu, when it's off the edge of the screen.
@@ -145,12 +166,10 @@ export class Hud {
     const { game } = this;
     const cards = game.cards.map((part, i) => {
       const info = PARTS[part.split(":")[0]];
-      const [before, after] = example(part);
       const name = part.startsWith("sub") ? "Franchise" : info.name;
       const does = part.startsWith("sub") ? `Another working copy of ${game.defs[part.split(":")[1]].name}. Change one and you change them all.` : info.does;
-      const shows = after ? `${before.map(productIcon).join("")}<em></em>${after.map(productIcon).join("")}` : `${before.map(productIcon).join("")}<em></em>${partIcon(part)}`;
       return `<button class="card ${i === game.menu ? "on" : ""}" data-do="card" data-value="${i}" data-card="${i}">
-        ${partIcon(part)}<h3>${name}</h3><p>${does}</p><div class="shows">${shows}</div></button>`;
+        ${partIcon(part)}<h3>${name}</h3><p>${does}</p><canvas data-demo="${i}"></canvas></button>`;
     });
     const news = game.news.length ? `<p class="news"><b>${list(game.news.map(plural))}</b> ${game.news.length > 1 || !/land$/.test(game.news[0]) ? "have" : "has"} been reclassified as produce.${game.level === LEVELS ? ` ${LAST[game.tier]}` : ""}</p>` : `<p class="news">${game.level === LEVELS ? LAST[game.tier] : MEMOS[(game.level + game.tier) % MEMOS.length]}</p>`;
     return `<div class="picks"><h1>Level ${game.level}</h1>${news}<div class="cards">${cards.join("")}</div>

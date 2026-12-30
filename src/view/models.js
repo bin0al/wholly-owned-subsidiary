@@ -1,5 +1,5 @@
 // Every shape in the game. All face right (+x) and are about one unit in radius.
-import { INK, piece, shape, box, tube, ball, cone, disc, ring } from "./ink.js";
+import { INK, piece, shape, box, tube, ball, cone, disc, ring, bend } from "./ink.js";
 import { LAYERS, CORES, PARTS } from "../data/parts.js";
 
 const { black, paper, steel, steelDark, hull, hullDark, board, boardDark, carton } = INK;
@@ -132,6 +132,12 @@ export const machine = {
     piece(box(1.78, 0.04, 1.78), 0xc9cdd6, { at: [0, 0.585, 0] }),
     ...[-1, 1].flatMap((s) => [piece(box(2, 0.17, 0.1), hull, { at: [0, 0.63, s * 0.95] }), piece(box(0.1, 0.17, 1.8), hull, { at: [s * 0.95, 0.63, 0] })]),
     ...[-1, 1].map((s) => piece(box(1.5, 0.1, 0.03), paper, { at: [0, 0.42, s * 1.01] })),
+    // A closed hatch at the end of every row and column: a barrel comes out of whichever a line runs to.
+    ...[-2, -1, 0, 1, 2].flatMap((lane) => [
+      ...[-1, 1].flatMap((s) => [piece(box(0.22, 0.04, 0.15), hullDark, { at: [lane * 0.345, 0.725, s * 0.965] }), piece(box(0.15, 0.02, 0.06), black, { at: [lane * 0.345, 0.755, s * 0.975] })]),
+      piece(box(0.15, 0.04, 0.22), hullDark, { at: [-0.965, 0.725, lane * 0.345] }),
+      piece(box(0.06, 0.02, 0.15), black, { at: [-0.975, 0.755, lane * 0.345] }),
+    ]),
   ]),
   axle: () => shape([piece(box(1.7, 0.16, 1.5), hullDark, { at: [0, 0.26, 0] })]),
   wheel: () => shape([piece(tube(1, 1, 0.62, 12), black, { turn: [Math.PI / 2, 0, 0] }), piece(tube(0.5, 0.5, 0.7, 6), paper, { turn: [Math.PI / 2, 0, 0] }), ...[0, 1, 2, 3].map((i) => piece(box(2.16, 0.24, 0.6), black, { turn: [0, 0, (i * Math.PI) / 4] }))]),
@@ -155,7 +161,10 @@ const body = (ink, ...more) => () => shape([
   ...more,
 ]);
 export const parts = {
-  belt: () => shape([piece(box(0.98, 0.07, 0.8), steelDark, { at: [0, 0.035, 0] })]),
+  // Belts run right to the edge of their cell, so a line that connects is one strip.
+  belt: () => shape([piece(box(1, 0.07, 0.8), steelDark, { at: [0, 0.035, 0] })]),
+  bendRight: () => shape([piece(bend(0.1, 0.9, 0.07, 1), steelDark)]),
+  bendLeft: () => shape([piece(bend(0.1, 0.9, 0.07, -1), steelDark)]),
   plate: () => shape([piece(box(0.98, 0.07, 0.98), steelDark, { at: [0, 0.035, 0] })]),
   chevron: () => shape([-1, 1].map((s) => piece(box(0.24, 0.02, 0.075), 0x9aa3b5, { at: [0, 0.075, s * 0.085], turn: [0, s * 0.75, 0] }))),
   split: () => shape([piece(box(0.94, 0.1, 0.94), steelDark, { at: [0, 0.05, 0] }), piece(tube(0.24, 0.24, 0.1, 3), paper, { at: [-0.02, 0.13, 0], turn: [0, Math.PI / 2, 0] }), arrow(paper, [0.36, 0.12, 0]), ...[-1, 1].map((s) => piece(cone(0.13, 0.2, 3), paper, { at: [0, 0.12, s * 0.36], turn: [s * (Math.PI / 2), 0, 0] }))]),

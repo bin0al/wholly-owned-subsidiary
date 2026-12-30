@@ -4,7 +4,7 @@ import { LAYERS, CORES } from "../data/parts.js";
 import { CREATURES } from "../data/creatures.js";
 import { FOLD_SCALE, FOLD_TICKS, GRID } from "../data/tuning.js";
 import { isEdible, canSwallow, isTarget } from "../sim/creatures.js";
-import { exits, at, DX, DY } from "../sim/factory.js";
+import { at } from "../sim/factory.js";
 import { INK, Swarm, finishSwarms, inkMaterial, outline, pose, uniforms, within } from "./ink.js";
 import { NATURAL, creatures, effects, machine } from "./models.js";
 import { FactoryView } from "./factoryView.js";
@@ -54,6 +54,7 @@ export class View {
     this.sunk = 0; // how far down the weather has come
     this.aside = 0; // how far flying things have made way for the factory
     this.recoil = new Map();
+    this.barrels = new Map(); // how far out each one is, by factory, side and lane
     this.roll = 0;
     this.time = 0;
     this.shake = 0;
@@ -192,7 +193,48 @@ export class View {
     this.rings = this.rings.filter((ring) => ring.t > 0);
     this.samples = game.mode === "build" ? this.samples.filter((sample) => ++sample.age < 26) : [];
     for (const [key, value] of this.recoil) value > 1 ? this.recoil.set(key, value - 1) : this.recoil.delete(key);
+    // Nothing comes between you and the factory while you're working on it.
+    this.aside += ((game.mode === "build" ? 1 : 0) - this.aside) * 0.2;
+    this.moveBarrels();
     if (game.mode === "drive" && game.tick % 7 === 0) this.smoke();
+  }
+
+  // The factory on screen: the running one, or the copy that shows what you're building.
+  get shown() {
+    return this.game.mode === "build" ? this.game.trial : this.game.factory;
+  }
+
+  // The factory being edited, and where it's drawn.
+  get opened() {
+    const { builder } = this.game;
+    return builder.trail.reduce((factory, index) => factory?.cells[index]?.nested, this.shown);
+  }
+
+  // Barrels come and go with the lines that lead to them, while you watch.
+  moveBarrels() {
+    const { game, barrels } = this;
+    if (game.mode === "folding") return barrels.clear();
+    const factories = new Set([this.shown, game.mode === "build" ? this.opened : null]);
+    const wanted = new Set();
+    for (const factory of factories) for (const [side, lane] of factory?.outlets() || []) wanted.add(`${factory.defId} ${side} ${lane}`);
+    for (const key of wanted) if (!barrels.has(key)) barrels.set(key, 0);
+    for (const [key, out] of barrels) {
+      if (!wanted.has(key) && out < 0.05) barrels.delete(key);
+      else barrels.set(key, out + ((wanted.has(key) ? 1 : 0) - out) * 0.22);
+    }
+  }
+
+  // `edge` is how far from the middle the hull's side is, in cells.
+  drawBarrels(factory, grid, edge, height, size) {
+    for (const [key, out] of this.barrels) {
+      const [def, side, lane] = key.split(" ").map((part, i) => (i ? Number(part) : part));
+      if (def !== factory.defId) continue;
+      const kick = factory === this.shown ? (this.recoil.get(side * 10 + lane) || 0) * 0.04 : 0;
+      const far = edge - kick - (1 - out) * 0.75 * size;
+      const across = lane - 2;
+      const [x, z] = side === 1 ? [-across, far] : side === 3 ? [-across, -far] : [-far, across];
+      this.machine.nozzle.add(within(grid, x, height, z, (side * Math.PI) / 2, size / CELL));
+    }
   }
 
   smoke() {
@@ -278,7 +320,7 @@ export class View {
         this.burst(event.x, event.y, TRAY * game.half, INK.steel, 2, 1.5, 0.12);
         break;
       case "trial":
-        this.recoil.set(event.side * 10, 8);
+        this.recoil.set(event.side * 10 + event.lane, 8);
         this.samples.push({ ...event, age: 0 });
         break;
       case "open": {
@@ -364,21 +406,10 @@ export class View {
     this.drawVehicle(this.hullPose(), game.mouth / game.half, 1);
     // Inside a subsidiary, the parent's crates would only be in the way.
     this.factory.quiet = game.mode === "build" ? game.builder.path.length - 1 : 0;
-    this.factory.drawFactory(game.mode === "build" ? game.trial : game.factory, this.gridPose());
+    this.factory.drawFactory(this.shown, this.gridPose());
     this.factory.quiet = 0;
-    // A nozzle wherever a line leaves the hull.
-    const hull = this.hullPose();
-    for (const cell of game.factory.cells) {
-      if (!cell) continue;
-      for (const d of exits(cell)) {
-        if (d === 0 || at(cell.x + DX[d], cell.y + DY[d]) >= 0) continue;
-        const lane = d === 2 ? cell.x : cell.y;
-        const kick = (this.recoil.get(d * 10) || 0) * 0.014;
-        const along = (lane - 2) * CELL;
-        const [x, z] = d === 1 ? [-along, 1 - kick] : d === 3 ? [-along, -1 + kick] : [-1 + kick, along];
-        this.machine.nozzle.add(within(hull, x, 0.72, z, (d * Math.PI) / 2, 1));
-      }
-    }
+    this.drawBarrels(this.shown, this.gridPose(), 1 / CELL, (0.72 - TRAY) / CELL, 1);
+    if (game.mode === "build" && game.builder.path.length > 1 && this.opened) this.drawBarrels(this.opened, this.editPose(), 2.8, 0.5, 0.6);
   }
 
   drawSamples() {
@@ -407,8 +438,12 @@ export class View {
     put(m.tray, 0.1, 0, 0, 0, 0, 1, 1, 1, 0, 4, 0);
     put(m.header, 0.35, 1.18, 0, 0, 0, 1, 1, mouth, 5, 0, 0);
     for (const s of [-1, 1]) put(m.cheek, 0.4, 1.18, 0, s * mouth, 0, 1, 1, 1, 5, 0, s * 2);
-    put(m.stack, 0.5, -0.95, 0, -0.95, 0, 1, 1, 1, 0, 5, 0);
-    put(m.boss, 0.6, -0.98, 0, 0.93, 0, 1, 1, 1, 0, 6, 0);
+    // The chimney and the driver duck while you're in the factory: from above, one looks like a barrel and the other hides one.
+    const up = 1 - this.aside;
+    if (up > 0.02) {
+      put(m.stack, 0.5, -0.95, 0.5 * this.aside, -0.95, 0, up, up, up, 0, 5, 0);
+      put(m.boss, 0.6, -0.98, 0.5 * this.aside, 0.93, 0, up, up, up, 0, 6, 0);
+    }
     const reel = come(0.45);
     if (reel.shown) {
       const spin = new THREE.Matrix4().makeRotationZ(-this.roll * 2.2 - this.time * 1.5);
@@ -477,8 +512,6 @@ export class View {
   drawCreatures() {
     const { game } = this;
     const far = this.eye.y * 0.62 + 6;
-    // Nothing flies between you and the factory while you're working on it.
-    this.aside += ((game.mode === "build" ? 1 : 0) - this.aside) * 0.2;
     for (const creature of game.creatures) {
       const { kind, r, x, y } = creature;
       if (Math.abs(x - this.follow.x) > far * this.camera.aspect || Math.abs(y - this.follow.y) > far) continue;
@@ -547,7 +580,8 @@ export class View {
         fx.flame.add(pose(patch.x + Math.cos(angle) * out, 0.03, patch.y + Math.sin(angle) * out, angle, 0.6 + r * 0.14, lick * (0.8 + r * 0.25), 0.6 + r * 0.14), i % 2 ? LAYERS.fry.ink : 0xffd98a);
       }
     }
-    for (const bolt of game.bolts) {
+    // Nothing can hurt you while you're in the factory, so nothing there is red.
+    for (const bolt of game.mode === "build" ? [] : game.bolts) {
       const t = 1 - bolt.t / bolt.whole;
       fx.disc.add(pose(bolt.x, 0.05, bolt.y, 0, bolt.r * t), INK.danger);
       fx.ring.add(pose(bolt.x, 0.06, bolt.y, 0, bolt.r), INK.danger);

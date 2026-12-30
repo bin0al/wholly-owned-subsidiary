@@ -1,7 +1,7 @@
 // Flat pictures of parts and products for the paperwork. They match what the
 // same things look like from above on the belts.
 import { CORES, LAYERS, PARTS } from "../data/parts.js";
-import { peel, raw, wrap, crate } from "../sim/product.js";
+import { peel } from "../sim/product.js";
 
 const css = (hex) => `#${hex.toString(16).padStart(6, "0")}`;
 const cache = new Map();
@@ -168,18 +168,27 @@ function bars(g, count, length, width, ink, start) {
 
 export const partIcon = (hand) => {
   const part = hand.split(":")[0];
-  return picture(`part ${part}`, (g) => {
-    if (!["belt", "split", "bridge", "sub"].includes(part)) square(g, 82, PARTS[part].ink, 4);
-    GLYPHS[part](g);
-  });
+  return picture(`part ${part}`, (g) => drawPart(g, part));
 };
 
-// What a part does to something, as before and after.
-export function example(hand) {
-  const part = hand.split(":")[0];
-  const [F, P, S] = ["F", "P", "S"].map(raw);
-  if (LAYERS[part]) return [[P], [wrap(part, P)]];
-  if (part === "bundle") return [[F, F, P], [crate([F, F, P])]];
-  if (part === "sub") return [[crate([P, P, F, S])], null];
-  return [[wrap("fry", P)], null];
+function drawPart(g, part) {
+  if (!["belt", "split", "bridge", "sub"].includes(part)) square(g, 82, PARTS[part].ink, 4);
+  GLYPHS[part](g);
+}
+
+// The same pictures on somebody else's canvas, centred on x, y.
+export function paintGoods(g, product, x, y, size, line) {
+  g.save();
+  g.translate(x, y);
+  paintProduct(g, product, size, line);
+  g.restore();
+}
+
+export function paintPart(g, part, x, y, size, turn = 0) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(turn);
+  g.scale(size / 84, size / 84);
+  drawPart(g, part);
+  g.restore();
 }

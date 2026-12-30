@@ -1,0 +1,246 @@
+// The strip on each card where its machine does what it does. Shots, fires and
+// hits go by the real rules, so a demonstration can't drift from the game.
+import { LAYERS, CORES } from "../data/parts.js";
+import { TICK } from "../data/tuning.js";
+import { raw, wrap, crate } from "../sim/product.js";
+import { shoot, stepShots, stepPatches } from "../sim/shots.js";
+import { hashCreatures } from "../sim/creatures.js";
+import { ration, survey } from "../sim/factory.js";
+import { paintGoods, paintPart } from "./icons.js";
+
+const [F, P] = ["F", "P"].map(raw);
+const WIDE = 13.6; // how much of the world the strip shows
+const MACHINE = 2.9; // where the machine stands
+const MUZZLE = 4.1;
+const css = (hex) => `#${hex.toString(16).padStart(6, "0")}`;
+const [INK, PAPER, STEEL, RED] = ["#1c1a1f", "#f4ecd9", "#565d6b", "#e5352b"];
+
+// Who's standing where, as [x, y, toughness]; when to start again; and the moment that says most in a still.
+const SCENES = {
+  fry: { foes: [[7.8, 0, 14], [7.9, 1.45, 9], [7.7, -1.45, 11]], end: 190, still: 64 },
+  fizz: { foes: [[7.8, 0, 40], [8.5, -1.45, 40], [8.6, 1.4, 40]], end: 125, still: 59 },
+  brand: { foes: [[8, -1.9, 20], [11.6, 1.5, 5]], end: 130, still: 63 },
+  fun: { foes: [[7.8, 0, 7], [8.7, -2.2, 3], [11, 0, 3], [8.7, 2.2, 3]], end: 120, still: 57 },
+  ice: { foes: [[7.8, -0.95, 40], [7.9, 0.95, 40], [11.6, 0, 40]], end: 150, still: 72 },
+  bundle: { foes: [[7.8, 0, 7], [9.9, -1.7, 3], [11.4, 0, 3], [9.9, 1.7, 3]], end: 150, still: 86 },
+  repair: { end: 190, still: 128 },
+  dividend: { end: 210, still: 128 },
+  sub: { end: 150, still: 84 },
+};
+
+export class Demo {
+  constructor(hand, defs) {
+    [this.part, this.sub] = hand.split(":");
+    this.scene = SCENES[this.part] || SCENES.fry;
+    this.script = this.write(defs);
+    this.reset();
+  }
+
+  // What comes down the belt and when, and what leaves the machine.
+  write(defs) {
+    const { part, sub } = this;
+    if (LAYERS[part]) return { comes: [[P, 0]], fires: wrap(part, P), at: 40 };
+    if (part === "bundle") return { comes: [[F, 0], [F, 14], [P, 28]], fires: crate([F, F, P]), at: 68 };
+    if (part === "sub") {
+      const [best] = survey(defs, sub, 10).sides.flatMap((side) => side || []).sort((a, b) => b.rate - a.rate);
+      return { comes: [[ration(["P", "P", "F", "S"], defs[sub].tier + 1), 0]], sends: best && crate(new Array(4).fill(best.product)), at: 56 };
+    }
+    const layered = [P, wrap("fry", P), wrap("fun", wrap("fry", P))];
+    return part === "repair" ? { comes: layered.map((product, i) => [product, i * 46]), bar: "Hull" } : { comes: layered.map((product, i) => [product, i * 50]), bar: "Growth" };
+  }
+
+  reset() {
+    Object.assign(this, { age: 0, tier: 1, level: 1, nextId: 1, creatures: [], shots: [], patches: [], rings: [], bits: [], trail: [], stamped: 0, full: 0.22 });
+    for (const [x, y, hp] of this.scene.foes || []) {
+      const kind = { r: 0.62, hp, damage: 1, speed: 0, edible: [99, 1] };
+      this.creatures.push({ id: this.nextId++, kind, x, y, r: kind.r, hp, kx: 0, ky: 0, lift: 0, slow: 0, flash: 0, frozen: 0, state: "walk" });
+    }
+    this.hash = hashCreatures(this.creatures);
+  }
+
+  // Runs on to the moment worth looking at.
+  pause() {
+    this.reset();
+    while (this.age < this.scene.still) this.tick();
+  }
+
+  tick() {
+    if (++this.age > this.scene.end) this.reset();
+    const { age, script } = this;
+    if (this.stamped) this.stamped--;
+    for (const [i, [product, start]] of script.comes.entries()) {
+      // One finds a gap on the line ahead of the chute. The next two have nowhere to go.
+      const wait = this.part === "dividend" && i ? 20 : 0;
+      if (age !== start + 26 + wait) continue;
+      this.stamped = 10;
+      if (script.bar && !(this.part === "dividend" && !i)) this.full = Math.min(1, this.full + product.price * 0.075);
+    }
+    if (script.fires && age === script.at) shoot(this, script.fires, MUZZLE, 0, 0);
+    if (age % 2) for (const { x, y, product } of this.shots) this.trail.push({ x, y, t: 70, ink: product.type === "layer" ? LAYERS[product.op].ink : product.type === "crate" ? 0x6e4c28 : CORES[product.kind].ink });
+    this.hash = hashCreatures(this.creatures);
+    stepShots(this);
+    stepPatches(this);
+    for (const foe of this.creatures) {
+      foe.x += foe.kx * TICK;
+      foe.y += foe.ky * TICK;
+      foe.kx *= 0.88;
+      foe.ky *= 0.88;
+      if (foe.flash) foe.flash--;
+      if (foe.frozen > 0) foe.frozen -= TICK;
+    }
+    this.creatures = this.creatures.filter((foe) => !foe.gone);
+    for (const list of ["rings", "bits", "trail"]) this[list] = this[list].filter((one) => --one.t > 0);
+  }
+
+  // The rules call these.
+
+  emit(type, { x, y, op, mass }) {
+    if (type !== "open") return;
+    const layer = LAYERS[op];
+    const r = layer ? (layer.open.blast?.radius || layer.open.freeze?.radius || 0.9) * mass ** 0.3 : 0.7;
+    this.rings.push({ x, y, r, t: 20, ink: layer ? layer.ink : op === "crate" ? 0xb8854f : 0xf4ecd9 });
+  }
+
+  damage(foe, amount, quiet) {
+    if (foe.gone) return;
+    foe.hp -= amount;
+    if (!quiet) foe.flash = 5;
+    if (foe.hp > 0) return;
+    foe.gone = true;
+    for (let i = 0; i < 7; i++) this.bits.push({ x: foe.x, y: foe.y, a: i * 0.9 + foe.x, t: 18, ink: [INK, RED, PAPER][i % 3] });
+  }
+
+  // Drawing
+
+  paint(canvas) {
+    const ratio = Math.min(devicePixelRatio, 2);
+    const width = Math.round(canvas.clientWidth * ratio);
+    const height = Math.round(canvas.clientHeight * ratio);
+    if (!width) return;
+    if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
+    const g = canvas.getContext("2d");
+    const unit = width / WIDE;
+    const X = (x) => x * unit;
+    const Y = (y) => height / 2 + y * unit;
+    const line = 1.4 * ratio;
+    const dot = (x, y, r, ink) => {
+      g.fillStyle = ink;
+      g.beginPath();
+      g.arc(X(x), Y(y), r * unit, 0, 7);
+      g.fill();
+    };
+    const goods = (product, x, y = 0, size = 1.05) => paintGoods(g, product, X(x), Y(y), size * unit, line);
+    g.fillStyle = "#d9b988";
+    g.fillRect(0, 0, width, height);
+
+    this.paintBelt(g, X, Y, unit, -1, MACHINE);
+    const ahead = { dividend: 7.4, sub: WIDE + 1 }[this.part];
+    if (ahead) this.paintBelt(g, X, Y, unit, MACHINE, ahead, this.part === "dividend" && this.age > 45);
+
+    for (const patch of this.patches) {
+      const r = patch.r * Math.min(1, (patch.t / patch.whole) * 3);
+      dot(patch.x, patch.y, r, css(LAYERS.fry.ink));
+      for (let i = 0; i < 5; i++) dot(patch.x + Math.cos(i * 1.9) * r * 0.55, patch.y + Math.sin(i * 1.9) * r * 0.55, 0.14 + 0.1 * Math.sin(this.age * 0.3 + i * 2), "#ffd98a");
+    }
+    for (const { x, y, t, ink } of this.trail) dot(x, y, 0.1 * Math.min(1, t / 40), css(ink));
+    for (const foe of this.creatures) this.paintFoe(g, X(foe.x), Y(foe.y), foe.r * unit, foe, line);
+    for (const { x, y, a, t, ink } of this.bits) {
+      const out = (18 - t) * 0.09;
+      g.fillStyle = ink;
+      g.fillRect(X(x + Math.cos(a) * out), Y(y + Math.sin(a) * out), 0.2 * unit, 0.2 * unit);
+    }
+    for (const shot of this.shots) goods(shot.product, shot.x, shot.y, shot.power < 1 ? 0.75 : 1.05);
+    for (const { x, y, r, t, ink } of this.rings) {
+      const grown = 1 - (t / 20) ** 2;
+      g.lineWidth = 0.34 * unit * (t / 20);
+      g.strokeStyle = css(ink);
+      g.beginPath();
+      g.arc(X(x), Y(y), r * (0.35 + 0.65 * grown) * unit, 0, 7);
+      g.stroke();
+    }
+    this.paintLine(goods);
+    const squash = 1 - Math.sin((this.stamped / 10) * Math.PI) * 0.16;
+    // A subsidiary takes its crates in at the white edge, so that side faces the belt.
+    paintPart(g, this.part, X(MACHINE), Y(0), 2.3 * unit * squash, this.part === "sub" ? -Math.PI / 2 : 0);
+    if (this.script.bar) this.paintBar(g, X, Y, unit, line);
+  }
+
+  // Goods on their way in, waiting, or on their way out.
+  paintLine(goods) {
+    const { age, part, script } = this;
+    for (const [i, [product, start]] of script.comes.entries()) {
+      const t = (age - start) / 26;
+      if (t > 0 && t < 1) goods(product, -0.8 + t * (MACHINE + 0.8));
+      if (part === "dividend" && !i && t >= 1) goods(product, Math.min(5.3, MACHINE + (t - 1) * 2.4));
+    }
+    if (part === "dividend") goods(F, 6.6);
+    if (script.sends && age > script.at) goods(script.sends, MACHINE + (age - script.at) * 0.085, 0, 1.5);
+  }
+
+  paintBelt(g, X, Y, unit, from, to, stuck = false) {
+    g.fillStyle = STEEL;
+    g.fillRect(X(from), Y(-0.75), X(to) - X(from), 1.5 * unit);
+    g.strokeStyle = "#9aa3b5";
+    g.lineWidth = 0.13 * unit;
+    for (let x = from + (stuck ? 0.5 : (this.age / 24) % 1); x < to - 0.2; x++) {
+      g.beginPath();
+      g.moveTo(X(x - 0.12), Y(-0.24));
+      g.lineTo(X(x + 0.12), Y(0));
+      g.lineTo(X(x - 0.12), Y(0.24));
+      g.stroke();
+    }
+  }
+
+  // A beetle, more or less.
+  paintFoe(g, x, y, r, foe, line) {
+    const disc = (dx, dy, size, ink) => {
+      g.fillStyle = ink;
+      g.beginPath();
+      g.arc(x + dx * r, y + dy * r, size * r, 0, 7);
+      g.fill();
+    };
+    const cold = foe.frozen > 0;
+    if (cold) {
+      g.fillStyle = css(LAYERS.ice.ink);
+      g.fillRect(x - r * 1.35, y - r * 1.35, r * 2.7, r * 2.7);
+      g.lineWidth = line;
+      g.strokeStyle = INK;
+      g.strokeRect(x - r * 1.35, y - r * 1.35, r * 2.7, r * 2.7);
+    }
+    if (cold) this.paintTag(g, x + r * 2.3, y, r * 1.3, line);
+    disc(-0.78, 0, 0.48, foe.flash ? "#ffffff" : INK);
+    disc(0.1, 0, 1, INK);
+    disc(0.1, 0, 0.82, foe.flash ? "#ffffff" : cold ? "#8fb9cc" : RED);
+    g.fillStyle = INK;
+    g.fillRect(x - r * 0.75, y - r * 0.08, r * 1.75, r * 0.16);
+  }
+
+  // The price tag on anything you can swallow.
+  paintTag(g, x, y, size, line) {
+    g.beginPath();
+    for (const [dx, dy] of [[-0.5, 0.6], [-0.5, -0.35], [-0.2, -0.75], [0.2, -0.75], [0.5, -0.35], [0.5, 0.6]]) g.lineTo(x + dx * size, y + dy * size);
+    g.closePath();
+    g.fillStyle = "#ffffff";
+    g.fill();
+    g.lineWidth = line;
+    g.strokeStyle = INK;
+    g.stroke();
+    g.fillStyle = INK;
+    for (const [dx, wide] of [[-0.3, 0.14], [-0.08, 0.08], [0.1, 0.16]]) g.fillRect(x + dx * size, y - 0.2 * size, wide * size, 0.6 * size);
+  }
+
+  paintBar(g, X, Y, unit, line) {
+    const from = this.part === "dividend" ? 8.1 : 5.4;
+    const wide = WIDE - 0.9 - from;
+    g.fillStyle = INK;
+    g.font = `800 ${1.05 * unit}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+    g.fillText(this.script.bar, X(from), Y(-0.62));
+    g.fillStyle = PAPER;
+    g.fillRect(X(from), Y(-0.2), wide * unit, 1.05 * unit);
+    g.fillStyle = this.part === "repair" ? "#2b49d6" : INK;
+    g.fillRect(X(from), Y(-0.2), wide * this.full * unit, 1.05 * unit);
+    g.lineWidth = line;
+    g.strokeStyle = INK;
+    g.strokeRect(X(from), Y(-0.2), wide * unit, 1.05 * unit);
+  }
+}

@@ -25,7 +25,14 @@ Checks:
 - [ ] Bots finish runs without errors, a whole run stays between 8 and 14 minutes for the bot, and taken-or-passed-up win rates stay within 12 points for every machine
 - [ ] The busiest moment of class three holds 60 frames a second at 1920x1080 (`play smoke` only covers the opening, so measure this one from a checkpoint)
 
-State: not started. Milestones 0 and 1 are done and live.
+State: not started. Milestones 0 and 1 are done and live, and so are the fixes from the player's first runs.
+
+What those runs said, to protect while building this:
+
+- The fold felt like a reward, because the old factory still worked as it was: feed it, run its sides out, carry on. The second fold has to allow the same.
+- The order of the layers kept every pick interesting. The favourite was Brand Press and Portion Slicer in turn, for swarms that split and hunt. Don't balance that away.
+- It took a few tries to win, and that was fine. The layout was only changed mid-fight once, to add a Warranty Desk. A third size class could give more reasons to.
+- The sound and the gamepad both work well as they are.
 
 Next step: let `fold()` in `src/sim/game.js` run a second time. It assumes class two is the last in `GROWTH`, `WAVES`, `GROUND`, `HULLS` in the HUD, and `nibble`, which ends the run.
 
@@ -34,7 +41,7 @@ Left over from Milestone 1, none of it blocking:
 - Bots win more when they always take the Flash Freezer (85%) and less when they always take the Shareholder Chute (67%) or the Portion Slicer (67%). Single picks are closer to even, though the Chute is the weakest. Look again once people have played.
 - After a fold, long product names still end in "Etc."; the picture says more than the name.
 - A layout that only fires protein runs dry if you chase the last storm over empty ground.
-- No person has played it, heard it, or used a real gamepad or trackpad on it.
+- Nobody has used a trackpad on it.
 
 Good to know:
 

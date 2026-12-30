@@ -9,15 +9,28 @@ import { INK, Swarm, within } from "./ink.js";
 import { parts } from "./models.js";
 
 const QUARTER = Math.PI / 2;
+const BELTS = ["belt", "bendRight", "bendLeft"];
+
+// How far along its way through a cell something is, from side `from` (t = 0) to side `to` (t = 1).
+function along(from, to, t) {
+  const [fx, fz] = [Math.cos(from * QUARTER) / 2, Math.sin(from * QUARTER) / 2];
+  const [tx, tz] = [Math.cos(to * QUARTER) / 2, Math.sin(to * QUARTER) / 2];
+  if (from === opposite(to)) return { x: tx * (2 * t - 1), z: tz * (2 * t - 1), a: to * QUARTER };
+  // Round the corner the two sides share.
+  const cos = Math.cos(t * QUARTER);
+  const sin = Math.sin(t * QUARTER);
+  return { x: fx + tx - tx * cos - fx * sin, z: fz + tz - tz * cos - fz * sin, a: Math.atan2(tz * sin - fz * cos, tx * sin - fx * cos) };
+}
+
 const pool = Array.from({ length: 12 }, () => new THREE.Matrix4());
 
 export class FactoryView {
   constructor(scene) {
-    const most = { belt: 900, chevron: 1800, plate: 200, layer: 5200, coreF: 2600, coreP: 2600, coreS: 1400, carton: 700, chute: 90, cursor: 4, tag: 160, sub: 40 };
+    const most = { belt: 900, bendRight: 500, bendLeft: 500, chevron: 1800, plate: 200, layer: 5200, coreF: 2600, coreP: 2600, coreS: 1400, carton: 700, chute: 90, cursor: 4, tag: 160, sub: 40 };
     this.swarms = {};
     for (const [name, make] of Object.entries(parts)) {
       const tiny = ["layer", "coreF", "coreP", "coreS", "chevron"].includes(name);
-      this.swarms[name] = new Swarm(scene, make(), most[name] || 90, { outlined: !tiny && name !== "belt", shadow: !["belt", "plate", "chevron"].includes(name) });
+      this.swarms[name] = new Swarm(scene, make(), most[name] || 90, { outlined: !tiny && !BELTS.includes(name), shadow: !["plate", "chevron", ...BELTS].includes(name) });
     }
     this.quiet = 0; // how many of the outermost factories are drawn without their goods
     this.frames = new Map(); // where each factory was last drawn, for the editor
@@ -36,10 +49,7 @@ export class FactoryView {
       const a = cell.d * QUARTER;
       const { part } = cell;
       if (part === "belt") {
-        swarms.belt.add(within(matrix, x, 0, z, a, 1, 1, 1, here));
-        const drift = (factory.ticks / PARTS.belt.time) % 1;
-        const flow = cell.slots[0].item && cell.slots[0].t >= PARTS.belt.time ? 0 : drift * 0.5;
-        for (const step of [-0.25, 0.25]) swarms.chevron.add(within(matrix, x + Math.cos(a) * (step + flow - 0.25 + 0.12), 0, z + Math.sin(a) * (step + flow - 0.25 + 0.12), a, 1, 1, 1, here));
+        this.drawBelt(cell, factory.ticks, matrix, x, z, here);
       } else if (part === "sub") {
         // The whole tile hops when a crate ships, belts and all.
         const hop = Math.sin((cell.worked / 10) * Math.PI) * 0.1;
@@ -61,11 +71,35 @@ export class FactoryView {
     });
   }
 
+  // A belt takes the shape of what feeds it: straight, round a corner, or several lines joining.
+  drawBelt(cell, ticks, matrix, x, z, here) {
+    const { swarms } = this;
+    const back = opposite(cell.d);
+    const ways = cell.feeds.length ? cell.feeds : [back];
+    const stuck = cell.slots[0].item && cell.slots[0].t >= PARTS.belt.time;
+    const flow = stuck ? 0.25 : ((ticks / PARTS.belt.time) % 1) / 2;
+    for (const from of ways) {
+      const shape = from === back ? "belt" : (from - cell.d + 4) % 4 === 1 ? "bendRight" : "bendLeft";
+      swarms[shape].add(within(matrix, x, 0, z, cell.d * QUARTER, 1, 1, 1, here));
+      const joins = from !== (ways.includes(back) ? back : ways[0]);
+      for (const t of [flow, flow + 0.5]) {
+        if (joins && t > 0.4) continue; // from there on it's the main line's
+        const spot = along(from, cell.d, t);
+        swarms.chevron.add(within(matrix, x + spot.x, 0, z + spot.z, spot.a, 1, 1, 1, here));
+      }
+    }
+  }
+
   drawItems(cell, matrix, x, z, depth) {
     const time = PARTS[cell.part].time || 12;
     for (const slot of cell.slots) {
       if (!slot.item) continue;
-      const t = Math.min(1, slot.t / time);
+      const t = Math.min(PARTS[cell.part].sink ? 0.5 : 1, slot.t / time); // what a desk takes stays taken
+      if (cell.part === "belt") {
+        const spot = along(slot.from === cell.d ? opposite(cell.d) : slot.from, cell.d, 0.01 + t * 0.98);
+        this.drawProduct(slot.item, matrix, x + spot.x, 0.08, z + spot.z, 0, 0.62, depth);
+        continue;
+      }
       // In from one side to the middle, out through the other.
       const side = t < 0.5 ? slot.from : cell.part === "bridge" ? opposite(slot.from) : cell.part === "split" ? exits(cell)[cell.turn] : cell.d;
       const far = Math.abs(t - 0.5) * 0.98;

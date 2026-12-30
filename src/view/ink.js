@@ -127,6 +127,15 @@ export const cone = (r, h, sides = 6) => new THREE.ConeGeometry(r, h, sides);
 export const disc = (r, sides = 20) => new THREE.CircleGeometry(r, sides).rotateX(-Math.PI / 2);
 export const ring = (inner, outer, sides = 28) => new THREE.RingGeometry(inner, outer, sides).rotateX(-Math.PI / 2);
 
+// A quarter turn of belt: in from the side at +z (or -z, if `side` is -1), out toward +x.
+export function bend(inner, outer, h, side) {
+  const outlineOf = new THREE.Shape();
+  const [start, end] = side > 0 ? [Math.PI / 2, Math.PI] : [Math.PI, Math.PI * 1.5];
+  outlineOf.absarc(0.5, side * -0.5, outer, start, end, false);
+  outlineOf.absarc(0.5, side * -0.5, inner, end, start, true);
+  return new THREE.ExtrudeGeometry(outlineOf, { depth: h, bevelEnabled: false, curveSegments: 9 }).rotateX(-Math.PI / 2);
+}
+
 const plain = inkMaterial();
 const linear = new Map();
 export function rgb(hex) {

@@ -2,6 +2,16 @@
 
 Newest first. Log choices that shape the game or would be awkward to undo, not every small one. When a decision is replaced, leave the old entry and link the new one.
 
+## 2026-12-30: What the player's first runs changed
+
+- A belt takes the shape of what feeds it: straight, round a corner, or several lines joining. A gap means nothing arrives. The rules work out what feeds each belt (`cell.feeds`), so the picture can't disagree with them.
+- Every row and column ends in a hatch, and a barrel comes out of whichever ones a line runs to, while it's being laid. Barrels used to wait until the factory closed, so the first two looked like the only places to fire from. The chimney looked like a third, so it ducks out of the way with the driver.
+- No warnings in the factory: nothing can hurt you there, and one covered the grid. Lightning already on its way gives you at least 0.7 seconds when you come back.
+- Names carry the joke and descriptions say what happens. "Finds its own customer" was only clear after seeing it.
+- Each card shows its machine working, by the real rules. A new layer needs targets in `SCENES` in `src/view/demo.js`; without them it borrows the fryer's.
+
+To undo: each stands alone.
+
 ## 2026-12-30: What the first critic and playtest changed
 
 - Frozen food can be swallowed two levels early, not three. At three, bots that always took the Flash Freezer won 86% and bots that never did won 63%; now it's 85% and 70%, in line with the others. Under "always" and "never" policies every machine lands between 67% and 85%, and in mixed runs taking one or passing it up makes little difference. Good enough until people have played it.

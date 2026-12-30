@@ -69,6 +69,7 @@ export class Factory {
         want: 0,
         turn: 0,
         worked: 0,
+        feeds: [], // the sides something arrives from
       };
       if (plan.part === "bridge") cell.slots.push(emptySlot());
       if (plan.part === "sub") {
@@ -86,6 +87,20 @@ export class Factory {
       return cell;
     });
     this.order = this.sort();
+    for (const cell of this.cells) if (cell) cell.feeds = [0, 1, 2, 3].filter((side) => takesFrom(cell, side) && this.fed(cell, side));
+  }
+
+  // Whether anything can arrive through this side: from a chute, or from a neighbour that sends things this way.
+  fed(cell, side) {
+    if (side === 0 && cell.y === 0) return KINDS.some((kind) => CORES[kind].chute === cell.x);
+    const from = this.neighbour(cell, side);
+    if (!from || !exits(from).includes(opposite(side))) return false;
+    return from.part !== "bridge" || this.fed(from, side);
+  }
+
+  // Where lines leave this factory, as [side, lane].
+  outlets() {
+    return this.cells.flatMap((cell) => (cell ? exits(cell).filter((d) => d !== 0 && at(cell.x + DX[d], cell.y + DY[d]) < 0).map((d) => [d, d === 2 ? cell.x : cell.y]) : []));
   }
 
   // Downstream cells first, so a full line moves as one.
