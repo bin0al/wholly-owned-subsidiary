@@ -211,7 +211,7 @@ export class Sound {
         break;
       case "mode":
         // Its level-up jingle, which is yours.
-        if (event.mode === "review") [76, 72, 79, 84].forEach((n, i) => this.beep(note(n - 24), 2.6, { type: "triangle", gain: 0.16, at: now + i * 0.64 }));
+        if (event.mode === "review") [76, 72, 79, 84].forEach((n, i) => this.beep(note(n - 24), 2.6, { type: "triangle", gain: 0.24, at: now + i * 0.64 }));
         if (event.mode === "passed") [76, 72].forEach((n, i) => this.beep(note(n), 0.8, { gain: 0.12, at: now + i * 0.3 }));
         break;
       case "ponder":
@@ -298,8 +298,8 @@ export class Sound {
       }
       if (game.mode === "review" && this.theirs++ % 4 === 0) {
         const slow = TUNE[((this.theirs - 1) / 4) % TUNE.length];
-        if (slow) this.beep(note(slow - 24), 1.9, { type: "triangle", gain: 0.1, at });
-        if (this.theirs % 16 === 1) this.beep(note(CHORDS[Math.floor(this.theirs / 32) % CHORDS.length][0] - 12), 3.4, { type: "triangle", gain: 0.14, at });
+        if (slow) this.beep(note(slow - 24), 1.9, { type: "triangle", gain: 0.17, at });
+        if (this.theirs % 16 === 1) this.beep(note(CHORDS[Math.floor(this.theirs / 32) % CHORDS.length][0] - 12), 3.4, { type: "triangle", gain: 0.22, at });
       }
       this.beat++;
       this.next += step;

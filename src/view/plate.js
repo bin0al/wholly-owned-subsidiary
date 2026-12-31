@@ -54,7 +54,8 @@ export function paintPlate(g, width, height, { shows, record }) {
   } else if (shows.length === 2) {
     const cell = Math.min((inner - 70 * u) / 2, room - label) / WIDE;
     const left = edge + (inner - cell * WIDE * 2 - 70 * u) / 2;
-    plans.push([left, top + 20 * u, cell], [left + cell * WIDE + 70 * u, top + 20 * u, cell]);
+    const down = top + (room - label - cell * WIDE) / 3;
+    plans.push([left, down, cell], [left + cell * WIDE + 70 * u, down, cell]);
   } else {
     const small = (room - label * 2 - 14 * u) / 2 / WIDE;
     const cell = Math.min(inner - small * WIDE - 80 * u, room - label) / WIDE;
@@ -70,16 +71,21 @@ export function paintPlate(g, width, height, { shows, record }) {
   shows.forEach((show, i) => {
     const [x, y, cell] = plans[i];
     paintPlan(g, show, x, y, cell, u);
-    g.fillStyle = INK;
-    g.font = `800 ${17 * u}px ${PLAIN}`;
+    const { def } = show.factory;
+    const pace = 4 ** (record.tier - def.tier);
+    const copies = show.copies > 1 ? `${show.copies} copies, all running` : "Running";
+    const most = cell * WIDE;
+    const names = [[def.name, `800 ${17 * u}px ${PLAIN}`, INK, 0], [pace > 1 ? `${copies} ${pace} times as fast` : copies, `400 ${14 * u}px ${PLAIN}`, FAINT, 19 * u]];
+    const widths = names.map(([text, font]) => ((g.font = font), Math.min(most, g.measureText(text).width)));
     // Clear of the spout at the back, if the name is long enough to reach it.
-    const reaches = g.measureText(show.factory.def.name).width > cell * (FRAME + 2.2);
-    const below = y + cell * WIDE + (reaches ? 0.21 * cell + 17 * u : 22 * u);
-    g.fillText(show.factory.def.name, x, below, cell * WIDE);
-    g.fillStyle = FAINT;
-    g.font = `400 ${14 * u}px ${PLAIN}`;
-    const depth = record.tier - show.factory.def.tier;
-    g.fillText(`${show.copies > 1 ? `${show.copies} copies, all running` : "Running"}${depth ? `, ${4 ** depth} times as fast as the outside` : ""}`, x, below + 19 * u, cell * WIDE);
+    const below = y + most + (shows.length === 2 || widths[0] > cell * (FRAME + 2.2) ? 0.21 * cell + 17 * u : 22 * u);
+    names.forEach(([text, font, ink, down], line) => {
+      // On paper of its own, where the lines to the next plan go behind it.
+      if (i && shows[i + 1]) (g.fillStyle = PAPER), g.fillRect(x - 5 * u, below + down - 15 * u, widths[line] + 10 * u, 20 * u);
+      g.font = font;
+      g.fillStyle = ink;
+      g.fillText(text, x, below + down, most);
+    });
   });
 }
 

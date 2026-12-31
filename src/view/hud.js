@@ -271,7 +271,7 @@ export class Hud {
     const { review } = game;
     const { product, sides, mends, inside } = (this.pitched?.review === review ? this.pitched : (this.pitched = { review, ...game.pitch() }));
     const ways = sides.map((side) => ["", "right", "back", "left"][side]);
-    const does = `Eats land. ${product ? `Fires ${describe(product, 2).replace(/-Pack\b/, "-Packs")} from the ${list(ways)}.` : "Fires nothing."}${mends ? " Mends itself." : ""} Has ${inside > 1 ? `${COUNT[inside] || inside} more factories` : "another factory"} inside, still running.`;
+    const does = `Eats land. ${product ? `Fires ${describe(product, 2).replace(/-Pack\b/, "-Packs").replaceAll("-", "\u2011")} from the ${list(ways)}.` : "Fires nothing."}${mends ? " Mends itself." : ""} Has ${inside > 1 ? `${COUNT[inside] || inside} more factories` : "another factory"} inside, still running.`;
     const cards = review.cards.map((card, i) => {
       const mine = i === review.you;
       const { name, does: line } = mine ? { name: game.defs[game.topId].name, does } : RIVALS[card];
