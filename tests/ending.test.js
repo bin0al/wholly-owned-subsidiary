@@ -95,6 +95,21 @@ test("the line on your card is what you've really been firing, side by side", ()
   assert.ok(checked >= 5, `only ${checked} sides to go by`);
 });
 
+test("your card forgets what you made before you rebuilt", () => {
+  const { game, tick } = setUp(3, "finale");
+  const rng = createRng(3);
+  for (let i = 0; i < 60 * 20 && !game.sold.length; i++) (game.hp = 100), BOTS.mower(game, rng), tick();
+  assert.ok(game.sold.length);
+  game.openFactory();
+  game.resume();
+  assert.ok(game.sold.length, "only looking changes nothing");
+  game.openFactory();
+  game.builder.setCursor(2, 1);
+  game.builder.remove();
+  game.resume();
+  assert.equal(game.sold.length, 0);
+});
+
 // Each presses everything it has, all the way through.
 const mashers = {
   keys: (i) => {

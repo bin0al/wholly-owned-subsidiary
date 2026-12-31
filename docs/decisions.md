@@ -12,6 +12,9 @@ Newest first. Log choices that shape the game or would be awkward to undo, not e
 - Nothing can hurt you once the river is gone.
 - The view pulls out to the edge of the other one's lawn and stops there, on blank paper. The rest of its run plays on until you turn the page.
 - The annual report is a flat drawing with one plan per generation, each at the pace of its own floor, with lines from the tile to the factory inside it. Rejected: a picture from the 3D view, where the third generation is a smudge. If you were picked, the whole page is framed as a tile.
+- Your card says what has really left by each side in the last minute, and keeps up while you're being looked at. It first named the most valuable thing a survey said the factory could make, and in most runs that was something it hardly ever fired.
+- The window on your card is drawn from a little further away than the game, and an arrow points to uncut land when there's hardly any ahead. Losing should come from how you drove, not from what you couldn't see.
+- The report ignores presses that come close together, so tapping through the ending doesn't throw it away.
 - The report has two choices now, so the second can save the picture as a file. "Incorporate again" is the one highlighted.
 
 To undo: `REVIEW`, `NOTICE`, `ACQUIRED` and `PASSED` in `src/data/tuning.js`, and `src/data/rivals.js`. For the river to end the run again, have `drank` call `setMode("won")`.

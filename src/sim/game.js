@@ -259,6 +259,7 @@ export class Game {
   resume() {
     this.builder.drag = null;
     this.offer = null;
+    if (this.builder.edits) this.sold = []; // a different factory from here on
     // The warnings were out of sight, so what's on its way takes a moment longer to land.
     for (const bolt of this.bolts) bolt.t = Math.max(bolt.t, Math.min(bolt.whole, 0.7));
     this.setMode("drive");

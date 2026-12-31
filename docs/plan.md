@@ -4,25 +4,26 @@ The `## Now` section is loaded into every session. Keep it accurate and under ab
 
 ## Now
 
-**Milestone 3: the reversal, and the end of a run.** Question: does being picked feel like winning?
+**Milestone 4: what carries over between runs.** Question: does finishing a run make you want to start the next one?
 
-- **Drinking the river stops being the end.** With the Region bare, something too big to fit on the screen takes an interest. It has a level-up screen of its own, and one of its three cards is you.
-- **Your card is written by your run:** the company's name, one plain line about what it does, and the whole nested factory working in the little window where the other cards show theirs.
-- **The cursor isn't yours.** Pressing left and right doesn't move it. What you can still do is run: what your factory turns out while it's deciding is what it's deciding on.
-- **Picked, or passed over.** Picked, you're stamped into a tile of something larger, and the view pulls out until you're too small to see, still running. Passed over is an ending too, not a failure: a short one, in the same deadpan.
-- **The closing report** becomes an annual report: the finished layout as a picture you'd want to keep, every generation in it. The player does most of their work in the inner factories, so those have to be readable too.
+- **You as a card in the next one.** A company that was picked turns up among the offers of a later run, under its own name, still running the way you left it. The picked ending already shows whose run it went to: a level 2 lawnmower with you in a tile.
+- **Unlocks are new machines, never bigger numbers.** Basic ones count too, such as the bridge or a sorter. The splitter stays free from the start.
+- **An unlock must never feel like a punishment.** Any offer can be banned for the rest of the run, with another ban earned every few machines unlocked. No switching machines off beforehand, which only rewards cutting the list down to favourites.
+- **Other starting machines**, so the first level can begin differently.
+
+The design problem to solve first: a three-storey conglomerate dropped into a lawnmower would win the run on its own. How strong it may be, and when it's offered, decides whether this is a treat or a cheat.
 
 Checks:
 
-- [ ] A run ends on the other's level-up screen, with the player's own card on it: right name, a line that matches what the factory makes, and the factory moving (two screenshots)
-- [ ] The cursor ignores the player on keys, mouse and gamepad, and the screen can't be left early or got stuck on
-- [ ] Both endings can be reached by playing differently, and a test covers each
-- [ ] When you're picked, your factory is still running in the last shot (state changes between two shots)
-- [ ] The report shows the whole nested layout, readable at 1600x900 with the smallest and the largest factory
-- [ ] A new run can start from either ending on every device
-- [ ] Bots finish runs without errors, and at least 95% of winning runs still take 8 to 14 minutes
+- [ ] A company that was picked is offered in a later run, by name, and does what it did when it left (state compared)
+- [ ] Closing the page between runs loses nothing, and a save from the version before still loads (a test covers it)
+- [ ] A first run with nothing unlocked is no harder than today: bots win as often, give or take chance
+- [ ] Taking your old company helps, but bots that always take it win no more than 10 points more often than bots that never do
+- [ ] Any offer can be banned for the rest of the run, on keys, mouse and gamepad
+- [ ] No unlock changes a number the player already knows
+- [ ] At least 95% of winning runs still take 8 to 14 minutes
 
-State: built, waiting for `game-critic`. Milestones 0 to 2 are done and live. Both last fights were reworked after the player's runs, so ask how they feel now.
+State: not started. Milestones 0 to 3 are done and live. The player hasn't said yet how the last screen, being passed over, or the two reworked last fights feel.
 
 To protect, from the player:
 
@@ -33,13 +34,16 @@ To protect, from the player:
 - Direct Mail paid that off: something deep inside that acts on the outside world.
 - Taking a few tries to win is fine. The sound and the gamepad both work well as they are.
 
-Next step: read `merger` and `fold()` in `src/sim/game.js`. Being picked is a third fold seen from the inside, so start from that code, not from the screens.
+Next step: ask the player about the save format, since it can't be undone cheaply. The proposal is one versioned JSON entry in the browser's own storage, prefixed like the sound setting in `src/view/sound.js`. Meanwhile, `close()` in `src/sim/game.js` already gathers everything about a finished run, and `acquire()` puts a finished company into a tile of someone else's machine.
 
 Left over, none of it blocking:
 
 - Bots do worse with a copy of their first factory (about 8 points) and better with the Flash Freezer (about 6). A person may place the copy better. Look again once people have played.
 - `game-critic` saw the hill moment dip to 53 frames a second in two of four runs. Nobody has made it happen again since: nine runs, no missed frames.
 - After a fold, long product names still end in "Etc."; the picture says more than the name.
+- After the last swallow there's no way to pause until the report, about half a minute later. Nothing can hurt you by then.
+- On the last screen your card names goods in short: a crate of Pop-Up crates of fibre is only "Fibre 4-Packs". In a window of 800x600 the picture on it is small.
+- Nobody has heard the last screen's music through speakers yet; it was only measured.
 - A layout that only fires protein runs dry if you chase the storm over empty ground.
 - Nobody has used a trackpad on it.
 
@@ -54,7 +58,6 @@ Good to know:
 
 ## Next
 
-- **Milestone 4:** what carries over between runs: you as a draftable tile in the next one, other starting machines, and unlocks. From the player: an unlock must never feel like a punishment, so an offer can be banned for the rest of the run, with another ban earned every few machines unlocked. No switching machines off beforehand, which only rewards cutting the list down to favourites. Basic parts can be unlocks too, such as the bridge or a sorter; the splitter stays free from the start. No stat buffs: they don't suit a game this countable. Ask about the save format first
 - **Milestone 5:** sound worth leaving on, and a finished look for every screen
 - **Milestone 6:** balance across many seeds, more machines that interlock, above all ones like Direct Mail that reach from an inner factory to the outside or to another floor
 
@@ -63,3 +66,4 @@ Good to know:
 - **Milestone 0: the harness.** Start, act, look, read the state, jump ahead, simulate, and play the live page in real time.
 - **Milestone 1: first playable.** Two size classes, one fold, eight machines and franchises, a last fight with the weather.
 - **Milestone 2: the second fold.** The Region, where the threats are roots, a river and a sleeping hill. Factories three deep, all running and all open to editing. Three machines about crates. The run ends when the river is swallowed to its source. All seven of its checks passed with `game-critic` on 2026-12-30.
+- **Milestone 3: the reversal, and the end of a run.** The last level-up screen belongs to something else and you're one of its cards, judged on how hard your factory works while it chooses. Two endings, and an annual report with every generation in it, which can be kept as a picture. All seven of its checks passed with `game-critic` on 2026-12-30.
