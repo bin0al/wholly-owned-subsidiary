@@ -2,7 +2,7 @@
 // and the bots all drive it through press, release, steer and tick.
 import { CREATURES } from "../data/creatures.js";
 import { CARD_PARTS, CORES, LAYERS, PARTS } from "../data/parts.js";
-import { CRATE, DOCK, FOLD_SCALE, FOLD_TICKS, GRID, GROWTH, HULL, IMPATIENCE, LEVELS, MEND, MOWN_GROWTH, PAYOUT, POST, ROOTS, SCORES, SHOT, TICK } from "../data/tuning.js";
+import { CRATE, DOCK, FOLD_SCALE, FOLD_TICKS, GRID, GROWTH, HULL, IMPATIENCE, LEVELS, MEND, MOWN_GROWTH, PAYOUT, POST, ROOTS, SCORES, SHOT, SURGE, TICK } from "../data/tuning.js";
 import { createRng } from "./rng.js";
 import { Ground, BARE, GRASS, FLOWER, BUSH, FENCE, ROOT, WATER } from "./ground.js";
 import { Factory, createDef, ration, at, survey } from "./factory.js";
@@ -10,7 +10,7 @@ import { Builder } from "./builder.js";
 import { describe, peel, rawCrate, raw } from "./product.js";
 import { change, isEdible, isTarget, runSpawns, stepBolts, stepCreatures, near, spawn } from "./creatures.js";
 import { shoot, stepPatches, stepShops, stepShots } from "./shots.js";
-import { River } from "./river.js";
+import { River, share } from "./river.js";
 import { build } from "./bots.js";
 
 const STEER = { up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0] };
@@ -292,7 +292,7 @@ export class Game {
     this.level++;
     const now = this.tier * (LEVELS + 1) + this.level;
     this.news = Object.values(CREATURES)
-      .filter((kind) => !kind.boss && kind.edible[0] * (LEVELS + 1) + kind.edible[1] === now)
+      .filter((kind) => !kind.boss && !kind.wave && kind.edible[0] * (LEVELS + 1) + kind.edible[1] === now)
       .map((kind) => kind.name);
     if (this.level === this.ground.info.bushLevel) this.news.push(this.ground.info.flora[2]);
     this.deal();
@@ -396,7 +396,7 @@ export class Game {
     const x = player.x + Math.cos(player.a) * ahead - Math.sin(player.a) * right;
     const y = player.y + Math.sin(player.a) * ahead + Math.cos(player.a) * right;
     const lead = Math.hypot(target.x - x, target.y - y) / SHOT.speed;
-    const speed = target.state !== "walk" || target.frozen > 0 || target.flow ? 0 : target.kind.speed * 0.5;
+    const speed = target.state !== "walk" || target.frozen > 0 || target.flow ? 0 : target.kind.speed * (target.kind.wave ? 1 : 0.5);
     const aim = Math.atan2(target.y + Math.sin(target.a) * speed * lead - y, target.x + Math.cos(target.a) * speed * lead - x);
     shoot(this, product, x, y, aim, { reach });
     const fired = (this.stats.fired[product.id] ??= { product, count: 0 });
@@ -486,6 +486,8 @@ export class Game {
       for (const core of kind.pack) this.swallow(core, share), this.grow(CORES[core].price * share * CRUMB_GROWTH);
     } else for (const [product, growth] of this.contents(kind)) this.stomach(product, growth);
     if (creature.boss) this.merging = true; // once this tick is over
+    // That was a good stretch of river, all in one lump.
+    if (kind.wave) for (let i = 0; i < SURGE.worth && this.river.nodes.length; i++) this.river.drink(this);
   }
 
   // How much of a mouthful each thing in a smaller class's animal comes to.
@@ -536,9 +538,9 @@ export class Game {
   }
 
   damage(creature, amount, quiet = false) {
-    if (creature.gone) return;
+    if (creature.gone || creature.state === "flat") return;
     if (creature.state === "asleep") return this.wake(creature);
-    creature.hp -= creature.boss && this.level === LEVELS ? amount * this.impatience : amount;
+    creature.hp -= (creature.boss || creature.kind.wave) && this.level === LEVELS ? amount * this.impatience : amount;
     if (!quiet) creature.flash = 5;
     if (creature.hp > 0) return;
     if (creature.flow) {
@@ -549,6 +551,7 @@ export class Game {
       creature.state = "dry";
       return this.emit("dry", { x: creature.x, y: creature.y });
     }
+    if (creature.kind.wave) return this.river.flatten(this, creature);
     if (creature.boss && isEdible(this, creature)) {
       creature.state = "sunk";
       creature.t = 7;
@@ -790,6 +793,9 @@ export class Game {
       weather: () => (jump(2, 7), spawn(this, "storm", this.player.x + 16, this.player.y)),
       merger: () => (jump(2, 7), this.levelUp()),
       region: () => jump(3, 1),
+      // The offers that come with the notice about the last thing on the menu.
+      notice2: () => (jump(2, 6), (this.growth = this.need), this.levelUp()),
+      notice3: () => (jump(3, 6), (this.growth = this.need), this.levelUp()),
       river: () => (jump(3, 2), this.beside(this.river.nodes[this.river.whole >> 1])),
       hill: () => (jump(3, 3), spawn(this, "hill", this.player.x + 11, this.player.y)),
       finale: () => (jump(3, 7), this.river.serve(this), this.beside(this.river.end)),
@@ -835,7 +841,7 @@ export class Game {
       shops: this.shops.length,
       ...(this.river && {
         rootCells: this.roots.size,
-        river: { stretchesLeft: this.river.nodes.length, of: this.river.whole, onTheMenu: Boolean(this.river.served), swellDueIn: Number.isFinite(this.river.due) ? round(this.river.due) : null, dry: this.river.nodes.filter(({ state }) => state === "dry").length, wading: Boolean(this.river.wading), afloat: [...this.goods, ...this.creatures].filter(({ afloat }) => afloat === this.tick).length, course: this.river.nodes.filter((_, i) => i % 6 === 0).map(({ x, y }) => [round(x), round(y)]) },
+        river: { stretchesLeft: this.river.nodes.length, of: this.river.whole, onTheMenu: Boolean(this.river.served), swellDueIn: Number.isFinite(this.river.due) ? round(this.river.due) : null, swells: this.river.swells.map((swell) => ({ x: round(swell.x), y: round(swell.y), left: round(share(swell)), state: swell.state })), dry: this.river.nodes.filter(({ state }) => state === "dry").length, wading: Boolean(this.river.wading), afloat: [...this.goods, ...this.creatures].filter(({ afloat }) => afloat === this.tick).length, course: this.river.nodes.filter((_, i) => i % 6 === 0).map(({ x, y }) => [round(x), round(y)]) },
       }),
       goods: this.goods.length,
       patches: this.patches.length,

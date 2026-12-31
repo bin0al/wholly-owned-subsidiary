@@ -10,7 +10,7 @@ The `## Now` section is loaded into every session. Keep it accurate and under ab
 - **Your card is written by your run:** the company's name, one plain line about what it does, and the whole nested factory working in the little window where the other cards show theirs.
 - **The cursor isn't yours.** Pressing left and right doesn't move it. What you can still do is run: what your factory turns out while it's deciding is what it's deciding on.
 - **Picked, or passed over.** Picked, you're stamped into a tile of something larger, and the view pulls out until you're too small to see, still running. Passed over is an ending too, not a failure: a short one, in the same deadpan.
-- **The closing report** becomes an annual report: the finished layout as a picture you'd want to keep, every generation in it.
+- **The closing report** becomes an annual report: the finished layout as a picture you'd want to keep, every generation in it. The player does most of their work in the inner factories, so those have to be readable too.
 
 Checks:
 
@@ -22,12 +22,15 @@ Checks:
 - [ ] A new run can start from either ending on every device
 - [ ] Bots finish runs without errors, and at least 95% of winning runs still take 8 to 14 minutes
 
-State: not started. Milestones 0 to 2 are done and live.
+State: not started. Milestones 0 to 2 are done and live. Both last fights were reworked after the player's runs, so ask how they feel now.
 
 To protect, from the player:
 
 - The fold feels like a reward because the old factory still works as it was: feed it, run its sides out, carry on.
 - The order of the layers keeps every pick interesting. The favourite was Brand Press and Portion Slicer in turn, for swarms that split and hunt.
+- The recursion is the best part, and seeing the second fold coming didn't spoil it: planning for it is the fun. Being picked can be foreseeable too.
+- They rebuild old factories more than new ones, because a machine works harder further in. Never make the inner floors a worse place to work than the top one.
+- Direct Mail paid that off: something deep inside that acts on the outside world.
 - Taking a few tries to win is fine. The sound and the gamepad both work well as they are.
 
 Next step: read `merger` and `fold()` in `src/sim/game.js`. Being picked is a third fold seen from the inside, so start from that code, not from the screens.
@@ -42,7 +45,7 @@ Left over, none of it blocking:
 
 Good to know:
 
-- `play goto NAME` starts a fresh game and jumps ahead. First class: `bench` (every machine in the tray), `wasps`, `goose`, `fold`. Second: `county`, `cards` (the three machines that need crates), `storm`, `weather` (the storm as the last fight of its class), `merger` (the second fold). Third: `region`, `river` (beside it), `hill`, `finale` (at the wet end of the river).
+- `play goto NAME` starts a fresh game and jumps ahead. First class: `bench` (every machine in the tray), `wasps`, `goose`, `fold`. Second: `county`, `cards` (the three machines that need crates), `storm`, `weather` (the storm as the last fight of its class), `merger` (the second fold). Third: `region`, `river` (beside it), `hill`, `finale` (at the wet end of the river). `notice2` and `notice3` are the offers just before each last fight.
 - `play drive FRAMES` lets a bot play on, and after `start --pad` it only has the gamepad.
 - `play busy [PLACE...]` finds the most crowded eight seconds after each checkpoint and times every frame of them at 1920x1080.
 - `play sim` prints win rates for each machine when taken and when passed up, and how far chance alone could move the gap. With fewer than about 150 runs that's 12 points for most machines. `--always PART` and `--never PART` fix the choice instead; give those at least 200 runs each, or chance swamps the difference.
@@ -52,7 +55,7 @@ Good to know:
 
 - **Milestone 4:** what carries over between runs: you as a draftable tile in the next one, other starting machines, and unlocks. From the player: an unlock must never feel like a punishment, so an offer can be banned for the rest of the run, with another ban earned every few machines unlocked. No switching machines off beforehand, which only rewards cutting the list down to favourites. Basic parts can be unlocks too, such as the bridge or a sorter; the splitter stays free from the start. No stat buffs: they don't suit a game this countable. Ask about the save format first
 - **Milestone 5:** sound worth leaving on, and a finished look for every screen
-- **Milestone 6:** balance across many seeds, more machines that interlock
+- **Milestone 6:** balance across many seeds, more machines that interlock, above all ones like Direct Mail that reach from an inner factory to the outside or to another floor
 
 ## Done
 

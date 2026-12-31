@@ -4,6 +4,7 @@ import { LAYERS, CORES } from "../data/parts.js";
 import { CREATURES } from "../data/creatures.js";
 import { FOLD_SCALE, FOLD_TICKS, GRID, HILL, SURGE } from "../data/tuning.js";
 import { isEdible, canSwallow, isHidden } from "../sim/creatures.js";
+import { share } from "../sim/river.js";
 import { at } from "../sim/factory.js";
 import { INK, Swarm, finishSwarms, inkMaterial, outline, pose, uniforms, within } from "./ink.js";
 import { NATURAL, creatures, effects, flora, machine } from "./models.js";
@@ -38,6 +39,7 @@ export class View {
     this.water = new Water(this.scene);
     this.spring = new Swarm(this.scene, flora.spring(), 1);
     this.factory = new FactoryView(this.scene);
+    this.rises = new WeakMap(); // how high each swell stands
     this.creatures = {};
     for (const [name, make] of Object.entries(creatures)) {
       if (name === "storm") this.creatures[name] = new Swarm(this.scene, make(), 14, { material: inkMaterial({ screen: 0.52 }), outlined: false });
@@ -406,6 +408,9 @@ export class View {
       case "dry":
         this.burst(event.x, event.y, 0.4, [INK.paper, 0x57b7b4], 16, 5, 0.24);
         break;
+      case "swell":
+        this.burst(event.x, event.y, 1.2, [0x57b7b4, INK.paper], 16, 5, 0.26);
+        break;
       case "surge":
         this.shake = Math.max(this.shake, 0.7);
         this.ring(event.x, event.y, event.r * 1.15, INK.paper, 0.4);
@@ -595,7 +600,7 @@ export class View {
       if (isHidden(creature) && editing) continue;
       if (Math.abs(x - this.follow.x) > far * this.camera.aspect || Math.abs(y - this.follow.y) > far) continue;
       const looks = creature.state === "asleep" ? "hillAsleep" : kind.looks || creature.type;
-      const edible = creature.boss ? canSwallow(game, creature) : isEdible(game, creature);
+      const edible = creature.boss || kind.wave ? canSwallow(game, creature) : isEdible(game, creature);
       const accent = edible || isHidden(creature) ? NATURAL[kind.looks || creature.type] : INK.danger;
       let tint = null;
       let strength = 1;
@@ -613,6 +618,10 @@ export class View {
       }
       if (kind.ai === "hill" || kind.ai === "burrow") {
         this.drawGround(creature, looks, accent, tint, strength, editing);
+        continue;
+      }
+      if (kind.wave) {
+        this.drawSwell(creature, accent, tint, strength, editing);
         continue;
       }
       if (creature.type === "storm") {
@@ -634,6 +643,24 @@ export class View {
       if (canSwallow(game, creature)) this.factory.swarms.tag.add(pose(x, lift + r * (looks === "goose" ? 2.9 : 1.9) + 0.15 + bob * 0.4, y, Math.PI / 2, creature.shrink > 1 ? 0.4 : kind.home < game.tier ? 0.55 : 0.75 + r * 0.35));
       else if (!edible) this.drawHealth(creature, lift + r * (looks === "goose" ? 2.9 : 1.9) + 0.35);
     }
+  }
+
+  // It rears up as it comes, and it's as tall as what's left of it.
+  drawSwell(swell, accent, tint, strength, editing) {
+    const { r, x, y, a, state, id } = swell;
+    const flat = state === "flat";
+    const tall = flat ? 0.22 : 0.5 + 0.5 * share(swell);
+    const rise = (this.rises.get(swell) || 0) * 0.86 + tall * 0.14;
+    this.rises.set(swell, rise);
+    const room = this.room(x, y);
+    if (!room) return;
+    const sway = swell.frozen > 0 ? 0 : Math.sin(this.time * 7 + id) * 0.05;
+    const wide = r * (0.8 + 0.3 * rise) * room;
+    this.creatures.swell.add(pose(x, 0.02, y, a, wide, r * (rise + sway) * 1.25 * room, wide), accent, tint, strength);
+    if (swell.frozen > 0) this.effects.ice.add(pose(x, 0, y, id, r * room, r * 0.3 * room, r * room), LAYERS.ice.ink, null);
+    if (editing) return;
+    if (canSwallow(this.game, swell)) this.factory.swarms.tag.add(pose(x, 1.3, y, Math.PI / 2, 1.7));
+    else this.drawHealth({ ...swell, y: y - r * 0.6 }, r * 1.5);
   }
 
   // Hills and molehills: ground that gets up, comes up, and comes down.
@@ -716,10 +743,14 @@ export class View {
     const { river } = game;
     if (river?.nodes.length && game.mode !== "build" && isEdible(game, river.end)) {
       const { end } = river;
-      if (river.due < SURGE.warning) {
-        const t = 1 - river.due / SURGE.warning;
-        fx.disc.add(pose(end.x, 0.08, end.y, 0, SURGE.reach * t), INK.danger);
-        for (const height of [0.09, game.half * 0.95]) fx.ring.add(pose(end.x, height, end.y, 0, SURGE.reach), INK.danger);
+      const { next } = river;
+      if (next && next.due < SURGE.warning) {
+        // As wide as what's left of it, so shooting it visibly helps up to the last moment.
+        const reach = river.reach(next.swell);
+        const t = 1 - next.due / SURGE.warning;
+        fx.disc.add(pose(end.x, 0.08, end.y, 0, reach * t), INK.danger);
+        fx.ring.add(pose(end.x, 0.09, end.y, 0, reach), INK.danger);
+        if (Math.hypot(end.x - game.player.x, end.y - game.player.y) < game.half * 1.5 + reach) for (const wide of [reach, reach * t]) fx.ring.add(pose(end.x, game.half * 0.95, end.y, 0, wide), INK.danger);
       } else this.factory.swarms.tag.add(pose(end.x, 1.2 + Math.sin(this.time * 4) * 0.15, end.y, Math.PI / 2, 2));
     }
     for (const patch of game.patches) {

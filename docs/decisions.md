@@ -2,6 +2,19 @@
 
 Newest first. Log choices that shape the game or would be awkward to undo, not every small one. When a decision is replaced, leave the old entry and link the new one.
 
+## 2026-12-30: What the player's runs through three classes changed
+
+The player won both last fights by driving straight in and outhealing the damage, because the harvester is too slow to dodge. Measuring agreed. With reactions a third of a second late, dodging the storm took 6.6 hits a fight and ploughing in took 6.2. A swell crossed the screen in about a second.
+
+- A swell is a creature. It comes down the river at just under the harvester's own speed, so it's in sight for seconds. Guns aim at it before anything else, frost holds it, and whatever is left of it decides how hard and how wide it lands. Shot flat, it gets a price tag and takes two stretches of river with it when it's eaten, so fighting back is the quick way as well as the safe one. This replaces the swells in the entries below, which were a number travelling through the water that only a dry or frozen bed could stop. Both still work.
+- The storm strikes where you're heading. Straight on is always wrong; braking or curving away is right. After the first bite it also strikes where you are, so braking stops working, and later bites shut one side and then the other. Before, one bolt always landed where you stood, which made stopping the worst thing you could do.
+- Hits are harder in both fights, up to 55% for a whole swell and 32% for lightning, because now they can be avoided. With factories saved from real runs, ploughing straight in loses the storm 50% of the time and the river 43%, and a driver who reads the warnings a third of a second late loses either less than 1%.
+- Rejected: a quicker harvester, or one that reverses. The weight is part of driving a factory about, and a nimble one would make this a game about dodging instead of about the layout.
+- What hit you and how hard is written over the hull. It used to be beside the panel in the corner, where nobody looks during a fight.
+- The wet end holds still while a swell is about to land, so the mark on the ground can be trusted. It used to lunge at you.
+
+To undo: `SURGE` and `VOLLEY` in `src/data/tuning.js`, and `swell` in `src/data/creatures.js`.
+
 ## 2026-12-30: What the second milestone's critic changed
 
 - The Warranty Desk keeps every second thing and passes the rest along. As a dead end it swallowed everything mown, and in the third class the guns were silent for 45% of the time there was something dangerous to shoot. Now it's 12%, the same as in the second class. Rejected: more fibre, which feeds the same trap. This is the mistake the Shareholder Chute made before it, so the rule is general now: no machine takes a whole line.
@@ -10,7 +23,7 @@ Newest first. Log choices that shape the game or would be awkward to undo, not e
 - The Variety Packer takes two things instead of three and adds a third free, a copy of the first. Waiting for three made a gun fire too rarely for a lawn full of small animals: bots that always took it got through the first class 74% of the time, and now 85%. Rejected: harder boxes, which didn't help, and cutting the Brand Press, which is half of the player's favourite pairing.
 - However good the goods are, a hull is mended at 4% a second at most (`MEND`). Without a limit a rich enough factory couldn't be hurt, and nothing at the end of a run mattered.
 - Growth from the Shareholder Chute is limited the same way, to 1.8% of a level a second (`PAYOUT`). A chute in a folded factory paid out sixteen times as often, and a few runs won in seven minutes with levels of three seconds. Past the limit it still clears the line; it just doesn't pay.
-- The river's swells come in sets, up to three by the end, with a lull after each. The lull is when to drink. One dry stretch weakens a swell, three in a row stop it, and a frozen one stops it at once, so shooting upstream protects you. This replaces the single swell in the entry below, which nobody ever lost to.
+- (Changed in the entry above.) The river's swells come in sets, up to three by the end, with a lull after each. The lull is when to drink. One dry stretch weakens a swell, three in a row stop it, and a frozen one stops it at once, so shooting upstream protects you. This replaces the single swell in the entry below, which nobody ever lost to.
 - The storm drops more bolts with every bite taken out of it, some of them beside you. Driving straight at it without dodging is meant to lose more often than not. The test for that situation now keeps the hull full and only asks whether the guns bring the storm down, because surviving it is a separate question.
 - From the second class on, a new level pays a little under half at first and catches up over 21 seconds. A strong factory used to skip through levels, and the shortest wins took six minutes.
 - Waste leaves in small bin bags, three things to a bag. In its own colours it looked like gunfire.

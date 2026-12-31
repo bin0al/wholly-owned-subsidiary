@@ -26,8 +26,8 @@ const COURSE = { 2: "The weather", 3: "The river" };
 
 const LAST = {
   1: "One more bar and we merge. You may feel some pressure.",
-  2: "There is one item left on the menu. It will need shooting down.",
-  3: "Start the river at the wet end and work back to the spring.",
+  2: "There is one item left on the menu. It will need shooting down, and it strikes where you are heading.",
+  3: "Start at the wet end. It will send swells down to discuss this. Shoot them flat and swallow them.",
 };
 
 const list = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
@@ -40,9 +40,10 @@ export class Hud {
     this.sound = sound;
     this.device = "keys";
     this.root = document.querySelector("#hud");
-    this.root.innerHTML = `<div class="alarm"></div><div class="pointer" hidden><i></i><b></b></div><div class="label"></div><div class="screen"></div>`;
+    this.root.innerHTML = `<div class="alarm"></div><div class="pointer" hidden><i></i><b></b></div><div class="claim" hidden></div><div class="label"></div><div class="screen"></div>`;
     this.alarm = this.root.querySelector(".alarm");
     this.pointer = this.root.querySelector(".pointer");
+    this.receipt = this.root.querySelector(".claim");
     this.label = this.root.querySelector(".label");
     this.screen = this.root.querySelector(".screen");
     this.written = new Map();
@@ -96,7 +97,7 @@ export class Hud {
     for (const { type, by, amount } of events) {
       if (type !== "hurt") continue;
       const same = this.claim?.by === by;
-      this.claim = { by, amount: amount + (same ? this.claim.amount : 0), t: 90 };
+      this.claim = { by, amount: amount + (same ? this.claim.amount : 0), t: 100 };
     }
   }
 
@@ -116,10 +117,11 @@ export class Hud {
     const showLabel = ["drive", "pick", "paused"].includes(game.mode);
     this.label.hidden = !showLabel;
     const low = game.hp < HULL.hp * 0.35;
-    this.alarm.hidden = game.mode !== "drive" || !(low || this.claim?.t > 78);
+    this.alarm.hidden = game.mode !== "drive" || !(low || this.claim?.t > 88);
     this.alarm.classList.toggle("low", low);
     if (showLabel) this.write(this.label, this.facts());
     this.point();
+    this.bill();
     const screens = { title: this.title, pick: this.pick, build: this.build, paused: this.paused, folding: this.folding, dead: this.report, won: this.report };
     this.write(this.screen, screens[game.mode]?.call(this) || "");
     if (game.mode === "pick" && this.dealt === game.cards) for (const canvas of this.screen.querySelectorAll("canvas")) this.demos[canvas.dataset.demo].paint(canvas);
@@ -130,6 +132,17 @@ export class Hud {
     const { game } = this;
     const last = game.river ? game.river.end : game.creatures.find((creature) => creature.boss);
     return last && isEdible(game, last) ? last : null;
+  }
+
+  // What just hit you and how hard, over the hull, because that's where you're looking.
+  bill() {
+    const { game, claim } = this;
+    this.receipt.hidden = game.mode !== "drive" || !claim;
+    if (this.receipt.hidden) return;
+    const { x, y } = this.view.onScreen(game.player.x, game.half * 2.1, game.player.y - game.half * 1.2);
+    this.write(this.receipt, `${claim.by} −${Math.max(1, Math.round(claim.amount))}%`);
+    this.receipt.style.left = `${50 + x * 50}%`;
+    this.receipt.style.top = `${50 - y * 50}%`;
   }
 
   // The last thing on the menu, when it's off the edge of the screen.
@@ -159,7 +172,7 @@ export class Hud {
     return `
       <h2>Harvest Facts</h2>
       <p class="serving"><span>${HULLS[game.tier]}</span><span>Level ${game.level} of ${LEVELS}</span></p>
-      <div class="row hull ${hull < 35 ? "low" : ""}"><b>Hull</b><i><u style="width:${hull}%"></u></i><b>${hull}%</b>${this.claim ? `<span class="claim">${this.claim.by} −${Math.round(this.claim.amount)}%</span>` : ""}</div>
+      <div class="row hull ${hull < 35 ? "low" : ""}"><b>Hull</b><i><u style="width:${hull}%"></u></i><b>${hull}%</b></div>
       <div class="row"><b>${game.level === LEVELS && !last ? "Merger" : "Growth"}</b><i><u style="width:${growth}%"></u></i><b>${last ? "Full" : `${growth}%`}</b></div>
       ${last ? `<p class="order"><b>${COURSE[game.tier]}</b><span>${order}</span></p>` : ""}
       <p class="hint">${this.key("factory")} Factory ${this.device === "keys" ? "<kbd>M</kbd> Sound" : ""}</p>`;
@@ -184,7 +197,7 @@ export class Hud {
       return `<button class="card ${i === game.menu ? "on" : ""}" data-do="card" data-value="${i}" data-card="${i}">
         ${partIcon(part)}<h3>${name}</h3><p>${does}</p><canvas data-demo="${i}"></canvas></button>`;
     });
-    const news = game.news.length ? `<p class="news"><b>${list(game.news.map(plural))}</b> ${game.news.length > 1 || !/land$/.test(game.news[0]) ? "have" : "has"} been reclassified as produce.${game.level === LEVELS ? ` ${LAST[game.tier]}` : ""}</p>` : `<p class="news">${game.level === LEVELS ? LAST[game.tier] : MEMOS[(game.level + game.tier) % MEMOS.length]}</p>`;
+    const news = game.news.length ? `<p class="news"><b>${list(game.news.map(plural))}</b> ${game.news.length > 1 || !/land$/.test(game.news[0]) ? "have" : "has"} been reclassified as produce.${game.level === LEVELS ? `<br>${LAST[game.tier]}` : ""}</p>` : `<p class="news">${game.level === LEVELS ? LAST[game.tier] : MEMOS[(game.level + game.tier) % MEMOS.length]}</p>`;
     return `<div class="picks"><h1>Level ${game.level}</h1>${news}<div class="cards">${cards.join("")}</div>
       <p class="keys">${this.key("place")} Take it</p></div>`;
   }

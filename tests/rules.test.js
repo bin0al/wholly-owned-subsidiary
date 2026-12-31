@@ -10,7 +10,7 @@ import { BARE, ROOT, WATER } from "../src/sim/ground.js";
 import { shoot, stepPatches, stepShots } from "../src/sim/shots.js";
 import { CREATURES, WAVES } from "../src/data/creatures.js";
 import { CARD_PARTS, LAYERS, PARTS } from "../src/data/parts.js";
-import { FOLD_SCALE, MEND, PAYOUT, SURGE, TICK } from "../src/data/tuning.js";
+import { FOLD_SCALE, HULL, MEND, PAYOUT, SURGE, TICK } from "../src/data/tuning.js";
 import { Demo } from "../src/view/demo.js";
 
 const line = (def, ...cells) => cells.forEach(([x, y, d, part = "belt", sub]) => (def.cells[at(x, y)] = { part, d, sub }));
@@ -771,29 +771,88 @@ test("the river hurts, until it's on the menu; then it goes down from the wet en
   assert.equal(river.nodes.length, 0);
 });
 
-test("dry stretches wear a swell down, and a frozen one stops it", () => {
-  const hit = (spoil) => {
-    const game = driving(3);
-    reach(game, "finale");
-    const { river, player } = game;
-    river.calm = 0;
-    for (let i = 0; i < 60 * 12; i++) {
-      spoil((back) => river.nodes[river.nodes.length - back]);
-      game.hp = 100;
-      Object.assign(player, { x: river.end.x + 4, y: river.end.y, a: 0, v: 0 });
-      game.creatures = [];
-      run(game, 1);
-      if (game.stats.hurt.River) return game.stats.hurt.River;
+// Stands still below the wet end with nothing firing, and reports the first swell to land.
+const swellAt = (spoil, away = 4) => {
+  const game = driving(3);
+  reach(game, "finale");
+  const { river, player } = game;
+  game.factory.tick = () => {};
+  river.calm = 0;
+  let seen = 0;
+  for (let i = 0; i < 60 * 12; i++) {
+    game.hp = 100;
+    const { x, y, a } = river.end;
+    Object.assign(player, { x: x + Math.cos(a) * away, y: y + Math.sin(a) * away, a, v: 0 });
+    game.creatures = game.creatures.filter(({ kind }) => kind.wave);
+    const [swell] = river.swells;
+    if (swell) seen++, spoil(swell, (back) => river.nodes[river.nodes.length - back], game);
+    run(game, 1);
+    if (game.stats.hurt.Swell || (swell && swell.state !== "walk") || swell?.gone) return { game, swell, seen: seen / 60, hurt: game.stats.hurt.Swell || 0 };
+  }
+  return assert.fail("no swell came");
+};
+
+test("a swell can be shot down, and whatever is left of it is what lands", () => {
+  const whole = swellAt(() => {});
+  assert.ok(whole.hurt > 40, `${whole.hurt}`);
+  const half = swellAt((swell) => (swell.hp = Math.min(swell.hp, swell.full * 0.4)));
+  assert.ok(half.hurt > 0 && half.hurt < whole.hurt * 0.65, `${half.hurt} of ${whole.hurt}`);
+  const dry = swellAt((swell, node) => Object.assign(node(6), { hp: 0, state: "dry" }));
+  assert.ok(dry.hurt > 0 && dry.hurt < whole.hurt, `${dry.hurt} of ${whole.hurt}`);
+  for (const stop of [(swell, node) => (node(6).frozen = 1), (swell, node, game) => game.damage(swell, 1e6)]) {
+    const { game, swell, hurt } = swellAt(stop);
+    assert.deepEqual([hurt, swell.state], [0, "flat"]);
+    assert.ok(canSwallow(game, swell) && !isTarget(game, swell));
+    const { length } = game.river.nodes;
+    game.eat(swell);
+    assert.equal(length - game.river.nodes.length, SURGE.worth, "it takes a stretch of river with it");
+  }
+});
+
+test("a swell gives you time: it's in sight for seconds, and no faster than you are", () => {
+  const { seen } = swellAt(() => {});
+  assert.ok(seen > 3, `${seen} s`);
+  assert.ok(CREATURES.swell.speed < HULL.speed);
+  assert.equal(swellAt(() => {}, SURGE.reach + 3).hurt, 0, "standing back is an answer");
+});
+
+test("the guns leave the water alone while there's a swell to shoot at", () => {
+  const { game } = swellAt((swell, node, game) => {
+    if (Math.hypot(swell.x - game.player.x, swell.y - game.player.y) > 12) return;
+    assert.ok(isTarget(game, swell) && game.river.nodes.every((node) => !isTarget(game, node)));
+    game.damage(swell, 1e6);
+  });
+  run(game, 1);
+  assert.ok(game.river.nodes.some((node) => isTarget(game, node)));
+});
+
+test("lightning strikes where you're heading, so charging is wrong and braking or curving is right", () => {
+  // Reacts a third of a second late, like a person.
+  const hits = (turn, push = 1) => {
+    let count = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const game = driving(seed);
+      reach(game, "weather");
+      game.factory.tick = () => {};
+      const middle = game.ground.size / 2;
+      Object.assign(game.player, { x: middle, y: middle, a: 0, v: 6.4 });
+      const storm = game.creatures.find(({ boss }) => boss);
+      Object.assign(storm, { x: middle + 9, y: middle, t: 0 });
+      game.steer(1, 0);
+      for (let i = 0; i < 60 * 1.75; i++) {
+        game.creatures = [storm];
+        if (i > 5) storm.t = 9;
+        if (i === 21) game.steer(Math.cos(turn) * push, Math.sin(turn) * push);
+        run(game, 1);
+      }
+      if (game.stats.hurt["Local Thunderstorm"]) count++;
     }
-    return 0;
+    return count;
   };
-  const dry = (...backs) => (node) => backs.forEach((back) => Object.assign(node(back), { hp: 0, state: "dry" }));
-  const whole = hit(() => {});
-  const weak = hit(dry(9));
-  assert.ok(whole > 0 && weak > 0 && weak < whole, `${weak} of ${whole}`);
-  assert.equal(hit(dry(9, 10, 11)), 0);
-  assert.equal(hit((node) => (node(9).frozen = 1)), 0);
-  assert.ok(SURGE.warning >= 1, "long enough to get out of the way");
+  assert.equal(hits(0), 12, "straight on");
+  assert.equal(hits(0, 0), 0, "braking");
+  assert.equal(hits(Math.PI / 2), 0, "to one side");
+  assert.equal(hits(-Math.PI / 2), 0, "or the other");
 });
 
 test("yesterday's animals turn up at the size they always were, as food", () => {

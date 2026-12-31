@@ -25,11 +25,12 @@ function mower(game, rng, { always, never, reckless } = {}) {
       }
       for (const good of game.goods) score += pull(player, good, cos, sin, 5);
       for (const creature of game.creatures) {
+        if (creature.kind.wave && !canSwallow(game, creature) && (reckless || game.river.due > 2.4)) continue;
         if (isHidden(creature) || (creature.boss && !canSwallow(game, creature))) continue;
-        score += canSwallow(game, creature) ? pull(player, creature, cos, sin, creature.boss ? 500 : 7 / creature.shrink) : -pull(player, creature, cos, sin, creature.kind.damage * 0.9);
+        score += canSwallow(game, creature) ? pull(player, creature, cos, sin, creature.boss ? 500 : creature.kind.wave ? 60 : 7 / creature.shrink) : -pull(player, creature, cos, sin, creature.kind.damage * 0.9);
       }
       for (const node of game.river?.nodes || []) {
-        if (node === game.river.end && game.river.served) score += chase(player, node, cos, sin) * (reckless || game.river.due > 0.8 ? 14 : Math.hypot(node.x - player.x, node.y - player.y) < 7.2 ? -20 : 0);
+        if (node === game.river.end && game.river.served) score += chase(player, node, cos, sin) * (reckless || game.river.due > 1.9 ? 14 : Math.hypot(node.x - player.x, node.y - player.y) < 7.5 ? -30 : 0);
         else if (node.state !== "dry" && !game.river.tame(node) && node.frozen <= 0) score -= pull(player, node, cos, sin, 5);
       }
       if (!reckless) for (const bolt of game.bolts) score -= pull(player, bolt, cos, sin, 14);

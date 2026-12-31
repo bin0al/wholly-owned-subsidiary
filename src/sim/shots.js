@@ -3,7 +3,7 @@
 import { LAYERS, CORES } from "../data/parts.js";
 import { SHOT, TICK } from "../data/tuning.js";
 import { hitDamage, unpack } from "./product.js";
-import { near, isEdible, isHidden, isTarget } from "./creatures.js";
+import { near, isFood, isHidden, isTarget } from "./creatures.js";
 
 const MOST = 420;
 const wide = (mass) => mass ** 0.3; // effects grow with what's inside, but gently
@@ -57,7 +57,7 @@ export function stepShots(game) {
 function strike(game, shot) {
   const size = SHOT.radius * wide(shot.product.mass);
   for (const creature of near(game, shot.x, shot.y, size + 1.3)) {
-    if (creature.id === shot.skip || (creature.flow ? creature.state === "dry" || creature.low : isEdible(game, creature)) || creature.boss || isHidden(creature)) continue;
+    if (creature.id === shot.skip || (creature.flow ? !isTarget(game, creature) : isFood(game, creature)) || creature.boss || isHidden(creature)) continue;
     if (Math.hypot(creature.x - shot.x, creature.y - shot.y) < creature.r + size) return creature;
   }
   const storm = game.creatures.find((creature) => creature.boss);
@@ -104,7 +104,7 @@ function open(game, shot, target) {
   }
   if (effect.freeze) {
     for (const creature of near(game, x, y, effect.freeze.radius * size + 1)) {
-      if (creature.boss || isHidden(creature) || (isEdible(game, creature) && !creature.flow) || Math.hypot(creature.x - x, creature.y - y) > effect.freeze.radius * size + creature.r) continue;
+      if (creature.boss || isHidden(creature) || isFood(game, creature) || Math.hypot(creature.x - x, creature.y - y) > effect.freeze.radius * size + creature.r) continue;
       creature.frozen = effect.freeze.seconds;
       creature.lift = 0;
     }
@@ -162,7 +162,7 @@ export function stepPatches(game) {
   for (const patch of game.patches) {
     patch.t -= TICK;
     for (const creature of near(game, patch.x, patch.y, patch.r + 1)) {
-      if (creature.kind.air || creature.lift > 0.5 || creature.flow || isHidden(creature) || isEdible(game, creature)) continue;
+      if (creature.kind.air || creature.lift > 0.5 || creature.flow || isHidden(creature) || isFood(game, creature)) continue;
       if (Math.hypot(creature.x - patch.x, creature.y - patch.y) < patch.r + creature.r * 0.5) game.damage(creature, patch.dps * TICK, true);
     }
   }

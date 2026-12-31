@@ -183,6 +183,10 @@ export class Sound {
       case "course":
         this.noise(1.6, { pitch: 380, q: 0.5, gain: 0.14 });
         break;
+      case "swell":
+        this.beep(46, 0.9, { type: "triangle", gain: 0.16, to: 92 });
+        this.noise(0.9, { pitch: 300, q: 0.6, gain: 0.2, type: "lowpass" });
+        break;
       case "surge":
         this.noise(0.7, { pitch: 420, q: 0.5, gain: 0.6, type: "lowpass" });
         this.beep(150, 0.4, { type: "triangle", gain: 0.2, to: 50 });

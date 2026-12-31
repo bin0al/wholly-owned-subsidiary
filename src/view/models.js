@@ -12,7 +12,7 @@ const legs = (ink, xs, z, h, w = 0.14) => xs.flatMap((x) => [-z, z].map((side) =
 export const NATURAL = {
   grub: 0xf0d9b5, beetle: 0x2f7f86, wasp: 0xe9c46a, toad: 0x7fa650, hedgehog: 0x8a6b52, goose: 0xc9d2d6, crow: 0x5b6480,
   boar: 0x8a5a44, stag: 0xc58f5c, oak: 0x3f8f4f, bear: 0x7a5236, storm: 0xaab4c4,
-  root: 0x7a5a3c, molehill: 0x8a6a48, hill: 0x6d5a48,
+  root: 0x7a5a3c, molehill: 0x8a6a48, hill: 0x6d5a48, swell: 0x57b7b4,
 };
 
 export const creatures = {
@@ -127,6 +127,17 @@ export const creatures = {
     ...[-1, 1].flatMap((s) => [piece(ball(0.17), paper, { at: [0.42, 0.95, s * 0.2] }), piece(ball(0.08), black, { at: [0.56, 0.97, s * 0.2] })]),
     ...[0, 1, 2, 3, 4, 5, 6].map((i) => piece(box(0.36, 0.26, 0.3), black, { at: [Math.cos(i * 0.9 + 0.3) * 1.02, 0.13, Math.sin(i * 0.9 + 0.3) * 1.02], turn: [0, i * 1.3, 0.2], accent: A })),
   ]),
+  // A wave, as a sign painter would do it: a back, a curl and a row of foam.
+  swell: () => shape([-1, -0.5, 0, 0.5, 1].flatMap((z) => {
+    const h = 1 - z * z * 0.42;
+    const back = -z * z * 0.38;
+    return [
+      piece(cone(0.62, 1.5 * h, 6), 0x2f9aa3, { at: [back - 0.35, 0.7 * h, z * 0.92], size: [1.25, 1, 0.8], turn: [0, 0, -0.32] }),
+      piece(tube(0.2, 0.34, 0.95 * h, 6), black, { at: [back + 0.2, 1.22 * h, z * 0.92], turn: [0, 0, -1.05], size: [1, 1, 1.35], accent: A }),
+      piece(ball(0.25 * h + 0.04), paper, { at: [back + 0.62, 1.42 * h, z * 0.92] }),
+      piece(ball(0.17), paper, { at: [back + 0.5, 0.14, z * 0.92 + 0.2] }),
+    ];
+  })),
   // The same hill twice. Lying down it's scenery; standing up there's something under it.
   hillAsleep: () => shape(hillside(0)),
   hill: () => shape([

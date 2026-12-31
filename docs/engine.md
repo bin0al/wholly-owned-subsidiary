@@ -37,6 +37,7 @@ Add one line each time something behaves differently than expected: what happene
 - Checkpoints only build forward from a new game, so `play goto` reloads the page first.
 - On Windows, a script outside the repository has to import the game by `file:///` address.
 - Outlines are pushed out by a fixed number of pixels on the screen, so anything only a few pixels wide turned solid black. The shader now also limits them to the size of the thing itself.
-- Bots reach a checkpoint with a random factory, and a real run gets there with one that has survived. The last fights are several times deadlier from `play goto` than in whole runs, so tune them on whole runs.
+- Bots reach a checkpoint with a random factory, and a real run gets there with one that has survived. The last fights are several times deadlier from `play goto` than in whole runs. To tune one, save `defs` and `topId` from bot runs as they reach level 7, then put them into a checkpoint with `new Factory(defs, topId)`: 200 fights take 15 seconds, and whole runs need ten minutes.
+- The mower reacts at once, so it can't say whether a person could dodge something. Compare three drivers: one that ploughs straight in, one that reads warnings 20 ticks late, and the mower. If the first two get hit equally often, the warning is only decoration.
 - Anything new that's drawn in the world has to answer to `view.room(x, y)`, or it can end up between the player and the factory.
 - To tune one machine, have bots always take it and count how many get through one class. That takes 15 seconds for 500 runs, and shows a difference that whole runs need ten minutes for.

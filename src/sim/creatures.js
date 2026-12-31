@@ -40,13 +40,16 @@ export const isEdible = (game, creature) => rank(creature.kind.edible) <= rank([
 // Nothing can touch what's underground.
 export const isHidden = (creature) => creature.state === "under";
 
-// The weather is on the menu before it's within reach: it has to be shot down first. A river can always be boiled dry.
-const AWAY = ["retreat", "sunk", "under", "asleep", "dry"];
-export const isTarget = (game, creature) => !AWAY.includes(creature.state) && !creature.low && (!isEdible(game, creature) || Boolean(creature.boss || creature.flow));
+// Some things are on the menu before they're within reach: weather and swells have to be shot down first, and a river can always be boiled dry.
+const upright = (creature) => (creature.boss ? creature.state !== "sunk" : creature.kind.wave && creature.state !== "flat");
+export const isFood = (game, creature) => isEdible(game, creature) && !upright(creature) && !creature.flow;
+const AWAY = ["retreat", "sunk", "under", "asleep", "dry", "flat"];
+// Nobody shoots at the water while there's a swell coming down it.
+export const isTarget = (game, creature) => !AWAY.includes(creature.state) && !creature.low && !isFood(game, creature) && !(creature.flow && game.river.rising);
 
 // Frozen food keeps: you can get it down up to two levels early.
 export const canSwallow = (game, creature) =>
-  !isHidden(creature) && ((isEdible(game, creature) && (!creature.boss || creature.state === "sunk")) || (creature.frozen > 0 && !creature.boss && rank(creature.kind.edible) <= rank([game.tier, game.level]) + 2));
+  !isHidden(creature) && ((isEdible(game, creature) && !upright(creature)) || (creature.frozen > 0 && !creature.boss && rank(creature.kind.edible) <= rank([game.tier, game.level]) + 2));
 
 // Only living ground sends anything.
 export function runSpawns(game) {
@@ -96,7 +99,7 @@ export function stepCreatures(game) {
       const pace = (creature.slow > 0 ? 0.45 : 1) * TICK;
       const beaten = isEdible(game, creature);
       if (beaten && isHidden(creature)) change(creature, "walk", 1);
-      const move = beaten && creature.kind.ai !== "wander" && !creature.boss && creature.state !== "asleep" ? flee : AI[creature.kind.ai];
+      const move = beaten && creature.kind.ai !== "wander" && !creature.boss && !creature.kind.wave && creature.state !== "asleep" ? flee : AI[creature.kind.ai];
       creature.t -= TICK;
       move(game, creature, dx / far, dy / far, far, pace);
       if (!creature.kind.air && !creature.kind.bulk && !isHidden(creature)) separate(game, creature);
@@ -248,6 +251,9 @@ const AI = {
     }
   },
 
+  // Goes where the river goes, so the river moves it.
+  swell() {},
+
   // Follows overhead and drops lightning where you're about to be.
   storm(game, creature, dx, dy, far, pace) {
     if (creature.state === "retreat") {
@@ -264,14 +270,13 @@ const AI = {
     if (hunted) game.damage(creature, creature.full * 0.07, true); // it rains itself out in the end
     if (creature.state === "sunk") return;
     const { player } = game;
-    // Where each bolt lands, as [seconds ahead of you, distance to your side]. When it's the one being
-    // hunted, there are more of them with every bite, and they start to hem you in.
     const eaten = creature.kind.helpings - (creature.left ?? creature.kind.helpings);
     const spots = hunted ? VOLLEY.spots.slice(0, VOLLEY.bolts + eaten) : [[0, 0], [0.55, 0], [1.1, 0]];
     const flip = game.rng.next() < 0.5 ? 1 : -1;
-    spots.forEach(([lead, side], i) => {
-      const loose = hunted ? 0.5 : 1.4 * i;
-      const t = (hunted ? VOLLEY.warning : 1) + i * (hunted ? 0.1 : 0.16);
+    spots.forEach(([along, side], i) => {
+      const loose = hunted ? 0.4 : 1.4 * i;
+      const t = (hunted ? VOLLEY.warning : 1) + i * (hunted ? 0.08 : 0.16);
+      const lead = hunted ? along * VOLLEY.warning : along;
       game.bolts.push({
         x: player.x + Math.cos(player.a) * player.v * lead - Math.sin(player.a) * side * flip + game.rng.range(-loose, loose),
         y: player.y + Math.sin(player.a) * player.v * lead + Math.cos(player.a) * side * flip + game.rng.range(-loose, loose),
@@ -320,6 +325,7 @@ function meetHull(game, creature) {
   }
   const inMouth = ahead > half * 0.6 && ahead < half + 1 + creature.r && Math.abs(side) < mouth + creature.r * 0.4;
   if (inMouth && swallow) return game.eat(creature);
+  if (creature.kind.wave) return; // the river decides when it breaks
   if (inMouth && creature.lift < 0.6) {
     creature.chewed = true;
     game.damage(creature, HULL.chew * 4 ** (game.tier - 1) * TICK, true);

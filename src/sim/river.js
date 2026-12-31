@@ -3,9 +3,12 @@
 // else in the rules needs to know that it's a river.
 import { CREATURES } from "../data/creatures.js";
 import { HULL, RIVER, SURGE, TICK } from "../data/tuning.js";
+import { spawn } from "./creatures.js";
 import { BARE, FENCE, FLOWER, GRASS, WATER, hash } from "./ground.js";
 
 const KIND = CREATURES.river;
+
+export const share = ({ hp, full }) => Math.max(0, hp) / full;
 
 export class River {
   // Runs around the old parcel in the middle, so it's somewhere else when you arrive.
@@ -36,7 +39,7 @@ export class River {
     this.wet = new Map(); // cells under water, and when the water was last there
     this.sweep = 0;
     this.set = 0; // how many of this set of swells have set off
-    this.swells = []; // how far down each has come, in points, and how much is left of it
+    this.swells = []; // the creatures on their way down it
     this.calm = 0;
     this.flood(game, true);
   }
@@ -72,53 +75,98 @@ export class River {
   }
 
   swell(game) {
-    const last = this.nodes.length - 1;
     this.calm -= TICK;
     if (this.calm <= 0) {
-      // It may start above the spring, so there's as long to see it coming at the end as at the beginning.
-      this.swells.push({ at: last - SURGE.from, force: 1 });
       const gone = 1 - this.nodes.length / this.whole;
+      this.raise(game, gone);
       if (++this.set < 1 + Math.floor(gone * SURGE.set)) this.calm = SURGE.apart;
       else [this.set, this.calm] = [0, (SURGE.lull + (SURGE.least - SURGE.lull) * gone) * game.impatience];
     }
-    for (const swell of this.swells) {
-      const before = Math.floor(swell.at);
-      swell.at += SURGE.speed * TICK;
-      const i = Math.min(last, Math.floor(swell.at));
-      const node = this.nodes[i];
-      if (node && i !== before) {
-        if (node.frozen > 0) swell.force = 0;
-        else if (node.state === "dry" || node.low) swell.force -= SURGE.spent;
-        if (swell.force < 0.35) {
-          swell.gone = true;
-          game.emit("ebb", { x: node.x, y: node.y });
-          continue;
-        }
-      }
-      if (swell.at < last) continue;
-      swell.gone = true;
-      this.burst(game, swell.force);
-    }
+    for (const swell of this.swells) this.roll(game, swell);
     this.swells = this.swells.filter((swell) => !swell.gone);
+    this.rising = this.swells.some((swell) => swell.state === "walk" && Math.hypot(swell.x - game.player.x, swell.y - game.player.y) < 17);
   }
 
-  burst(game, force) {
-    const { end } = this;
+  raise(game, gone) {
+    const at = Math.max(0, this.nodes.length - 1 - SURGE.from);
+    const swell = spawn(game, "swell", this.nodes[at].x, this.nodes[at].y);
+    swell.at = at; // how far down it has come, in points
+    swell.hp = swell.full = swell.hp * (0.75 + gone * 0.5);
+    this.swells.push(swell);
+    game.emit("swell", { x: swell.x, y: swell.y });
+  }
+
+  roll(game, swell) {
+    const { nodes } = this;
+    const last = nodes.length - 1;
+    if (swell.gone || swell.frozen > 0) return;
+    const flat = swell.state === "flat";
+    if (flat && swell.t <= 0) return (swell.gone = true);
+    const before = Math.min(last, Math.floor(swell.at));
+    const [from, to] = [nodes[before], nodes[Math.min(last, before + 1)]];
+    const gap = Math.max(1, Math.hypot(to.x - from.x, to.y - from.y));
+    swell.at = Math.min(last, swell.at + ((flat ? 1.2 : swell.kind.speed) * (swell.slow > 0 ? 0.45 : 1) * TICK) / gap);
+    const i = Math.floor(swell.at);
+    const [a, b] = [nodes[i], nodes[Math.min(last, i + 1)]];
+    swell.x = a.x + (b.x - a.x) * (swell.at - i);
+    swell.y = a.y + (b.y - a.y) * (swell.at - i);
+    swell.a = a.a;
+    if (flat) return;
+    // It needs water under it.
+    if (i !== before) {
+      if (a.frozen > 0) game.damage(swell, Infinity);
+      else if (a.state === "dry" || a.low) game.damage(swell, swell.full * SURGE.spent, true);
+      if (swell.state === "flat") return;
+    }
+    const met = Math.hypot(game.player.x - swell.x, game.player.y - swell.y) < swell.r + game.half * 0.9;
+    if (met || swell.at >= last) this.burst(game, swell);
+  }
+
+  flatten(game, swell) {
+    swell.state = "flat";
+    swell.t = SURGE.flat;
+    swell.hp = 0;
+    game.emit("ebb", { x: swell.x, y: swell.y });
+  }
+
+  burst(game, swell) {
     const { player } = game;
-    game.emit("surge", { x: end.x, y: end.y, r: SURGE.reach });
-    const far = Math.hypot(player.x - end.x, player.y - end.y) || 1;
-    if (far > SURGE.reach + game.half * 0.6) return;
-    game.hurt(SURGE.damage * force, KIND.name);
-    game.push = { x: ((player.x - end.x) / far) * SURGE.push, y: ((player.y - end.y) / far) * SURGE.push };
+    const { x, y } = swell;
+    const reach = this.reach(swell);
+    swell.gone = true;
+    game.emit("surge", { x, y, r: reach });
+    const far = Math.hypot(player.x - x, player.y - y) || 1;
+    if (far > reach + game.half * 0.6) return;
+    game.hurt(swell.kind.damage * (0.3 + 0.7 * share(swell)), swell.kind.name);
+    game.push = { x: ((player.x - x) / far) * SURGE.push, y: ((player.y - y) / far) * SURGE.push };
   }
 
-  // Seconds until the next swell bursts, if there's one on its way.
+  // The more of it is left, the wider it lands.
+  reach(swell) {
+    return SURGE.reach * (0.6 + 0.4 * share(swell));
+  }
+
+  // The next one to land, and how many seconds that's away.
+  get next() {
+    const last = this.nodes.length - 1;
+    let next = null;
+    for (const swell of this.swells) {
+      if (swell.gone || swell.state !== "walk") continue;
+      let way = 0;
+      const i = Math.min(last, Math.floor(swell.at));
+      for (let j = i; j < last; j++) way += Math.hypot(this.nodes[j + 1].x - this.nodes[j].x, this.nodes[j + 1].y - this.nodes[j].y) * (j === i ? 1 - (swell.at - i) : 1);
+      const due = way / swell.kind.speed + Math.max(0, swell.frozen);
+      if (!next || due < next.due) next = { swell, due };
+    }
+    return next;
+  }
+
   get due() {
-    return Math.min(Infinity, ...this.swells.map(({ at }) => (this.nodes.length - 1 - at) / SURGE.speed));
+    return this.next?.due ?? Infinity;
   }
 
   swollen(i) {
-    return this.swells.reduce((most, { at, force }) => Math.max(most, force * Math.exp(-(((i - at) / 1.3) ** 2))), 0);
+    return this.swells.reduce((most, swell) => Math.max(most, (swell.state === "flat" ? 0.25 : 0.3 + 0.7 * share(swell)) * Math.exp(-(((i - swell.at) / 1.1) ** 2))), 0);
   }
 
   // Whether this stretch has stopped being a danger and started being a drink.
@@ -155,13 +203,13 @@ export class River {
       this.clock = onTheMenu ? 1.2 : RIVER.hunt;
       this.swing = RIVER.swing;
       const spot = { x: player.x + Math.cos(player.a) * RIVER.lead, y: player.y + Math.sin(player.a) * RIVER.lead };
-      // On the menu, the wet end throws itself about instead: at you while there's a swell in it.
+      // On the menu, the wet end throws itself about instead. It holds still for a swell, so the mark on the ground can be trusted.
       if (onTheMenu) {
         const { end } = this;
-        const lunge = this.due < 1.6;
         const side = end.a + (game.rng.next() < 0.5 ? 1 : -1) * game.rng.range(1.1, 1.9);
-        spot.x = lunge ? player.x : end.x + Math.cos(side) * 11;
-        spot.y = lunge ? player.y : end.y + Math.sin(side) * 11;
+        const far = this.due < SURGE.warning ? 0 : 11;
+        spot.x = end.x + Math.cos(side) * far;
+        spot.y = end.y + Math.sin(side) * far;
       }
       this.aim = spot;
       this.bent = onTheMenu ? nodes.length - 1 : this.nearest(spot.x, spot.y);
