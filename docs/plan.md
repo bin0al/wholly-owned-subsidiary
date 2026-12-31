@@ -34,7 +34,9 @@ To protect, from the player:
 - Direct Mail paid that off: something deep inside that acts on the outside world.
 - Taking a few tries to win is fine. The sound and the gamepad both work well as they are.
 
-Next step: ask the player about the save format, since it can't be undone cheaply. The proposal is one versioned JSON entry in the browser's own storage, prefixed like the sound setting in `src/view/sound.js`. Meanwhile, `close()` in `src/sim/game.js` already gathers everything about a finished run, and `acquire()` puts a finished company into a tile of someone else's machine.
+The save is settled: the player agreed to keep it in the browser. It's one versioned JSON entry in `localStorage`, prefixed like the sound setting in `src/view/sound.js`.
+
+Next step: solve the design problem above on paper, then build the save. `close()` in `src/sim/game.js` already gathers everything about a finished run, and `acquire()` puts a finished company into a tile of someone else's machine.
 
 Left over, none of it blocking:
 

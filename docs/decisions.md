@@ -2,6 +2,13 @@
 
 Newest first. Log choices that shape the game or would be awkward to undo, not every small one. When a decision is replaced, leave the old entry and link the new one.
 
+## 2026-12-30: Progress is saved in the browser
+
+- What carries over between runs is one JSON entry in the browser's own storage, with the game's name in front and a version number inside. The player agreed to this. It survives closing the page, but doesn't follow anyone to another browser or computer, and clearing the site's data deletes it.
+- Not an account online: GitHub Pages only serves files, so that would need a separate service.
+
+To undo: not cheaply, once people have saves. Every later version has to load the ones before it, and a test covers that.
+
 ## 2026-12-30: The reversal, and how a run ends
 
 - What picks you is a harvester like yours, on level 2 of its own run, on a lawn of its own. Its shadow is a mower's teeth, the price tag that drops on you is the one you've been reading all along, its jingle is yours two octaves down, and you land on the tile your first folded factory always lands on. Rejected: a hand, a face or a god. One rule at every scale is the first pillar, so whatever is above you has to be you.
