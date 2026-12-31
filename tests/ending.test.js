@@ -2,9 +2,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Game } from "../src/sim/game.js";
-import { playRun, roam } from "../src/sim/bots.js";
+import { BOTS, playRun, roam } from "../src/sim/bots.js";
 import { createRng } from "../src/sim/rng.js";
 import { survey } from "../src/sim/factory.js";
+import { describe } from "../src/sim/product.js";
 import { RIVALS } from "../src/data/rivals.js";
 import { createPad } from "../tools/harness/pilot.js";
 
@@ -56,11 +57,42 @@ test("your card has your name on it, and says what you make and where it comes o
     assert.equal(new Set(cards).size, 3);
     for (const card of cards) assert.ok(card === "you" || RIVALS[card]);
     assert.equal(game.snapshot().review.cards[you].card, game.defs[game.topId].name);
-    const { product, sides } = game.pitch();
     const { fired } = survey(game.defs, game.topId, 20);
-    assert.ok(fired.some((goods) => goods?.some((each) => each.product.id === product.id)), "it isn't something this factory fires");
-    assert.deepEqual([...sides].sort(), [1, 2, 3].filter((side) => fired[side]?.length));
+    for (const { name, sides } of game.pitch().goods)
+      for (const side of sides) assert.ok(fired[side].some(({ product }) => describe(product, 2, true) === name), `${name} never leaves by ${side}`);
   }
+});
+
+test("the line on your card is what you've really been firing, side by side", () => {
+  let checked = 0;
+  for (let seed = 2; seed <= 7; seed++) {
+    const game = new Game(seed);
+    const rng = createRng(seed + 99);
+    const left = [{}, {}, {}, {}];
+    const { launch } = game;
+    game.launch = (side, lane, product, ...rest) => {
+      const gone = launch.call(game, side, lane, product, ...rest);
+      if (gone && game.mode === "review") left[side][describe(product, 2, true)] = (left[side][describe(product, 2, true)] || 0) + 1;
+      return gone;
+    };
+    let card;
+    while (!["dead", ...ended].includes(game.mode)) {
+      BOTS.mower(game, rng);
+      if (game.mode === "review") card = game.pitch();
+      game.step();
+      game.events.length = 0;
+    }
+    if (!card) continue;
+    for (const { name, sides } of card.goods)
+      for (const side of sides) {
+        const all = Object.values(left[side]).reduce((sum, n) => sum + n, 0);
+        if (all < 8) continue; // too few to say
+        assert.ok(left[side][name] / all > 0.3, `seed ${seed}: ${name} was ${left[side][name]} of ${all} from side ${side}`);
+        checked++;
+      }
+    assert.equal(card.inside, game.shows.reduce((sum, { copies }) => sum + copies, 0) - 1);
+  }
+  assert.ok(checked >= 5, `only ${checked} sides to go by`);
 });
 
 // Each presses everything it has, all the way through.
@@ -203,6 +235,21 @@ for (const [device, push] of Object.entries(pushers))
       assert.equal(game.mode, "drive");
       pads = [];
     });
+
+test("tapping through an ending leaves you at the report, and one press after that starts again", () => {
+  for (const place of [...ended, "dead"]) {
+    const { game, tick } = setUp(4, place);
+    for (let i = 0; i < 60 * 30; i++) {
+      if (i % 12 === 0) key("keydown", "Space");
+      if (i % 12 === 3) key("keyup", "Space");
+      tick();
+    }
+    assert.equal(game.mode, place === "dead" ? "dead" : "won");
+    for (let i = 0; i < 60; i++) tick();
+    key("keydown", "Space");
+    assert.equal(game.mode, "title");
+  }
+});
 
 test("a click turns the page", () => {
   for (const place of ended) {

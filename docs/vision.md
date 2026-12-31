@@ -10,7 +10,7 @@ You drive a harvester with a live factory on its back. What it eats goes in the 
 
 - **Ten seconds:** steer the mouth into produce, keep the crowd on your strong side, watch the shot you designed come apart.
 - **Ten minutes:** pause at each level, add a machine, reroute a line. Species that hunted you get price tags.
-- **A run:** fill a 5x5 grid, get folded into a tile, wire around your old self, eat the thing at the top of the size class, get folded again. Lawn, County, Region: first animals fight you, then weather, then the land itself. Later: be acquired.
+- **A run:** fill a 5x5 grid, get folded into a tile, wire around your old self, eat the thing at the top of the size class, get folded again. Lawn, County, Region: first animals fight you, then weather, then the land itself. Eat the last of it and something bigger gets a level-up, with you on one of the cards.
 
 ## Pillars
 
@@ -24,7 +24,7 @@ Only the user can cut these.
 
 - **The fold.** A finished factory becomes a component of the next one, still live and still editable, in miniature. Franchises are copies of it; editing one edits all.
 - **Packaging.** A product is its layers in the order the machines added them. Each hit, or running out of road, opens the outermost layer and the rest flies on. Four things leaving a folded factory by one door leave as a crate, and a crate bursts into what's inside. Big animals are crates too.
-- **The reversal.** At the very end the level-up screen belongs to something else, and you're one of its three cards.
+- **The reversal.** At the very end the level-up screen belongs to something else, and you're one of its three cards. It's a harvester like yours, one size up. All you can do is keep working, and that's what it judges.
 
 ## Look and sound
 

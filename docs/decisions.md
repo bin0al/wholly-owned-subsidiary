@@ -2,6 +2,20 @@
 
 Newest first. Log choices that shape the game or would be awkward to undo, not every small one. When a decision is replaced, leave the old entry and link the new one.
 
+## 2026-12-30: The reversal, and how a run ends
+
+- What picks you is a harvester like yours, on level 2 of its own run, on a lawn of its own. Its shadow is a mower's teeth, the price tag that drops on you is the one you've been reading all along, its jingle is yours two octaves down, and you land on the tile your first folded factory always lands on. Rejected: a hand, a face or a god. One rule at every scale is the first pillar, so whatever is above you has to be you.
+- How interested it is in you measures how hard your factory is working: the mass leaving the hull over the last few seconds, against what the same factory manages on a steady diet. A small factory hard at work beats a large one idling. Rejected: judging by the price of the goods, which grows so fast with every layer and fold that the layout would decide and the driving wouldn't.
+- The cursor reads every card, then goes back to whichever pulls hardest, and once it's nearly sure it has a second look at another card. The first card to reach 100% is taken, and interest never falls, so it always ends. It takes about 18 seconds when you're picked, about 35 when you aren't, and never more than 50.
+- Of the bots that got that far in whole runs, 133 of 135 that kept harvesting were picked, and none of 35 that let go of the wheel. Driving in a straight line regardless is picked about two times in three. Being passed over is meant to be rare and slightly your own fault, not a dice roll at the end of eleven minutes.
+- Guns fire on the last screen with nothing to aim at. By then everything alive has a price tag, and a silent factory has nothing to show.
+- Nothing can hurt you once the river is gone.
+- The view pulls out to the edge of the other one's lawn and stops there, on blank paper. The rest of its run plays on until you turn the page.
+- The annual report is a flat drawing with one plan per generation, each at the pace of its own floor, with lines from the tile to the factory inside it. Rejected: a picture from the 3D view, where the third generation is a smudge. If you were picked, the whole page is framed as a tile.
+- The report has two choices now, so the second can save the picture as a file. "Incorporate again" is the one highlighted.
+
+To undo: `REVIEW`, `NOTICE`, `ACQUIRED` and `PASSED` in `src/data/tuning.js`, and `src/data/rivals.js`. For the river to end the run again, have `drank` call `setMode("won")`.
+
 ## 2026-12-30: What the player's runs through three classes changed
 
 The player won both last fights by driving straight in and outhealing the damage, because the harvester is too slow to dodge. Measuring agreed. With reactions a third of a second late, dodging the storm took 6.6 hits a fight and ploughing in took 6.2. A swell crossed the screen in about a second.

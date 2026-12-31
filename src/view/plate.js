@@ -80,8 +80,8 @@ export function paintPlate(g, width, height, { shows, record }) {
     // Clear of the spout at the back, if the name is long enough to reach it.
     const below = y + most + (shows.length === 2 || widths[0] > cell * (FRAME + 2.2) ? 0.21 * cell + 17 * u : 22 * u);
     names.forEach(([text, font, ink, down], line) => {
-      // On paper of its own, where the lines to the next plan go behind it.
-      if (i && shows[i + 1]) (g.fillStyle = PAPER), g.fillRect(x - 5 * u, below + down - 15 * u, widths[line] + 10 * u, 20 * u);
+      // On paper of its own, so the lines to the next plan and whatever leaves by the back go behind it.
+      (g.fillStyle = PAPER), g.fillRect(x - 5 * u, below + down - 15 * u, widths[line] + 10 * u, 20 * u);
       g.font = font;
       g.fillStyle = ink;
       g.fillText(text, x, below + down, most);

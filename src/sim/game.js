@@ -55,6 +55,8 @@ export class Game {
     this.docks = {};
     this.posts = {};
     this.posted = 0;
+    this.sold = []; // what has left by which side in the last minute
+    this.tapped = 0;
     this.merging = false;
     this.push = null; // a shove that wears off
     this.mercy = 0;
@@ -105,7 +107,7 @@ export class Game {
     this.came = this.mode; // the last screen
     this.mode = mode;
     this.modeTicks = 0;
-    if (mode === "won" || mode === "dead") this.menu = 0;
+    if (mode === "won" || mode === "dead") this.menu = this.tapped = 0;
     this.held.clear();
     this.stick = { x: 0, y: 0 };
     this.emit("mode", { mode });
@@ -169,8 +171,11 @@ export class Game {
       return;
     }
     if (this.mode === "dead" || this.mode === "won") {
-      if (STEER[action]) this.menu = 1 - this.menu;
-      else if (action === "place" && this.modeTicks > 50) this.menu ? this.emit("keep") : this.reset(this.rng.int(1e9));
+      // Someone tapping through the ending isn't asking for the report to be thrown away. It waits for a press on its own.
+      const rested = this.modeTicks - this.tapped > 50;
+      this.tapped = this.modeTicks;
+      if (STEER[action]) (this.menu = 1 - this.menu), (this.tapped = -Infinity);
+      else if (action === "place" && rested && this.modeTicks > 50) this.menu ? this.emit("keep") : this.reset(this.rng.int(1e9));
       return;
     }
     if (this.mode === "build") {
@@ -381,12 +386,21 @@ export class Game {
     this.setMode("noticed");
   }
 
-  // Your card: what you make, and where it comes out.
+  // Your card: what has really been leaving by each side, most of the time.
   pitch() {
-    const { fired, repair } = survey(this.defs, this.topId, 20);
-    const all = fired.flatMap((goods, side) => (goods || []).map((each) => ({ ...each, side })));
-    const [best] = all.sort((a, b) => b.product.price * b.rate - a.product.price * a.rate);
-    return { product: best?.product, sides: [3, 1, 2].filter((side) => all.some((each) => each.side === side)), mends: repair > 0, inside: this.generations().length };
+    const goods = new Map();
+    for (const side of [3, 1, 2]) {
+      const count = new Map();
+      for (const each of this.sold) if (each.side === side) count.set(each.product, (count.get(each.product) || 0) + 1);
+      const names = new Map();
+      for (const [product, n] of count) {
+        const name = describe(product, 2, true);
+        names.set(name, (names.get(name) || 0) + n);
+      }
+      const [best] = [...names].sort((a, b) => b[1] - a[1]);
+      if (best) goods.set(best[0], [...(goods.get(best[0]) || []), side]);
+    }
+    return { goods: [...goods].map(([name, sides]) => ({ name, sides })), mends: this.review.mends, inside: this.generations().length };
   }
 
   // Whatever it chose, that was the run.
@@ -481,7 +495,7 @@ export class Game {
     this.shows = [...found.values()].sort((a, b) => b.factory.def.tier - a.factory.def.tier);
     for (const show of this.shows) {
       const out = (side, lane, product) => show.out.push({ side, lane, product, age: 0 }) > 0;
-      show.env = { dock: out, mail: (side, product) => out(side || 2, show.out.length % GRID, product), sink: () => true, spill() {} };
+      show.env = { dock: out, mail: (side, product) => out(side || 2, 2 + (show.out.length % 3), product), sink: () => true, spill() {} };
     }
   }
 
@@ -541,6 +555,8 @@ export class Game {
     const fired = (this.stats.fired[product.id] ??= { product, count: 0 });
     fired.count++;
     this.stats.shots++;
+    this.sold.push({ side, product, tick: this.tick });
+    while (this.sold[0].tick < this.tick - 3600) this.sold.shift();
     this.emit("fire", { side, lane, x, y, kind: product.kind, layers: product.layers, mass: product.mass });
     return true;
   }
@@ -957,7 +973,12 @@ export class Game {
       hill: () => (jump(3, 3), spawn(this, "hill", this.player.x + 11, this.player.y)),
       finale: () => (jump(3, 7), this.river.serve(this), this.beside(this.river.end)),
       // The last swallow, and everything after it.
-      noticed: () => (jump(3, 7), this.river.serve(this), this.river.drain(this)),
+      noticed: () => {
+        jump(3, 7);
+        // Nothing has been sold yet, so go by what would be.
+        survey(this.defs, this.topId, 20).fired.forEach((goods, side) => goods?.length && this.sold.push({ side, product: goods.reduce((a, b) => (b.rate > a.rate ? b : a)).product, tick: this.tick }));
+        this.river.serve(this), this.river.drain(this);
+      },
       review: () => (places.noticed(), (this.review = new Review(this)), this.setMode("review")),
       picked: () => (places.review(), (this.review.taken = this.review.you), this.conclude()),
       passed: () => (places.review(), (this.review.taken = (this.review.you + 1) % 3), this.conclude()),

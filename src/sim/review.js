@@ -15,8 +15,10 @@ export class Review {
     this.menu = 0;
     this.age = 0; // ticks
     this.output = 0; // what you've turned out lately, in mass a second
+    const { fired, repair } = survey(game.defs, game.topId, 20);
+    this.mends = repair > 0;
     // And what this same factory turns out on a steady diet, so a small one hard at work beats a big one idling.
-    this.par = Math.max(1, survey(game.defs, game.topId, 20).fired.flatMap((side) => side || []).reduce((sum, { product, rate }) => sum + product.mass * rate, 0));
+    this.par = Math.max(1, fired.flatMap((side) => side || []).reduce((sum, { product, rate }) => sum + product.mass * rate, 0));
     this.read = 1; // how many cards it has been over
     this.wait = REVIEW.read;
     this.look = null; // the card it's having a second look at

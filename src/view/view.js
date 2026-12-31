@@ -150,6 +150,7 @@ export class View {
     }
     let distance = (game.mode === "title" ? 13 : 36) * (1 + (game.scale - 1) * 0.55);
     if (this.camera.aspect < 1.4) distance *= 1.4 / this.camera.aspect;
+    if (game.mode === "review") distance *= 1.3; // a small window, with somewhere to go in it
     // The title label sits on the left, so the machine sits on the right.
     const x = player.x + (game.mode === "title" ? -1.7 * Math.min(1.8, this.camera.aspect) * 0.55 : Math.cos(player.a) * player.v * 0.32);
     const z = player.y + (game.mode === "title" ? -0.6 : Math.sin(player.a) * player.v * 0.32);

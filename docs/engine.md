@@ -41,3 +41,9 @@ Add one line each time something behaves differently than expected: what happene
 - The mower reacts at once, so it can't say whether a person could dodge something. Compare three drivers: one that ploughs straight in, one that reads warnings 20 ticks late, and the mower. If the first two get hit equally often, the warning is only decoration.
 - Anything new that's drawn in the world has to answer to `view.room(x, y)`, or it can end up between the player and the factory.
 - To tune one machine, have bots always take it and count how many get through one class. That takes 15 seconds for 500 runs, and shows a difference that whole runs need ten minutes for.
+- One canvas can show the game in a small window at the same size per unit: a scissor for the window, and a viewport as large as the screen moved so that the harvester is in the middle of it. Anything that turns a screen position into a place on the ground has to allow for the same shift (`view.offset`).
+- The HUD draws before the view, because on the last screen it decides where that window is.
+- The nested-factory survey is fast enough for one card, but not for every frame. The last screen asks once.
+- An instanced batch that's full drops whatever comes last without a word. From high up, half the shrubs were missing.
+- Everything alive is food by the end of a run, so nothing counts as a target. Anything that needs the guns working there has to say so.
+- To show a new screen's sound in a browser without the page's own loop, import `game.js` and `sound.js` in a page, step them on a timer and read an `AnalyserNode`. That also catches a part that's too quiet to notice.

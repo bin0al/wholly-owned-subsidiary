@@ -3,6 +3,7 @@ import { GROUND, HULL, LEVELS, FOLD_TICKS, MEND, PAYOUT } from "../data/tuning.j
 import { PARTS } from "../data/parts.js";
 import { describe, raw } from "../sim/product.js";
 import { isEdible } from "../sim/creatures.js";
+import { BARE, FENCE, WATER } from "../sim/ground.js";
 import { RIVALS } from "../data/rivals.js";
 import { partIcon, productIcon } from "./icons.js";
 import { Demo } from "./demo.js";
@@ -74,7 +75,7 @@ export class Hud {
     if (act === "card") game.choose(Number(value));
     else if (act === "hold") game.builder?.hold(value);
     else if (act === "press") game.press(value), game.release(value);
-    else if (act === "menu") (game.sure &&= game.menu === Number(value)), (game.menu = Number(value)), game.press("place");
+    else if (act === "menu") (game.sure &&= game.menu === Number(value)), (game.menu = Number(value)), (game.tapped = -Infinity), game.press("place");
   }
 
   // The highlighted card shows its machine working. The others hold still.
@@ -269,15 +270,12 @@ export class Hud {
   review() {
     const { game } = this;
     const { review } = game;
-    const { product, sides, mends, inside } = (this.pitched?.review === review ? this.pitched : (this.pitched = { review, ...game.pitch() }));
-    const ways = sides.map((side) => ["", "right", "back", "left"][side]);
-    const does = `Eats land. ${product ? `Fires ${describe(product, 2).replace(/-Pack\b/, "-Packs").replaceAll("-", "\u2011")} from the ${list(ways)}.` : "Fires nothing."}${mends ? " Mends itself." : ""} Has ${inside > 1 ? `${COUNT[inside] || inside} more factories` : "another factory"} inside, still running.`;
     const cards = review.cards.map((card, i) => {
       const mine = i === review.you;
-      const { name, does: line } = mine ? { name: game.defs[game.topId].name, does } : RIVALS[card];
+      const { name, does } = mine ? { name: game.defs[game.topId].name, does: "" } : RIVALS[card];
       return `<div class="offer ${mine ? "mine" : ""}">
-        <div class="top">${mine ? partIcon("sub") : rivalIcon(card)}<h3>${name}</h3><p>${line}</p></div>
-        <div class="pane">${mine ? `<div class="glass"><span class="yours">${this.key("move")} Keep working</span></div>` : `<canvas class="glass" data-rival="${card}"></canvas>`}</div>
+        <div class="top">${mine ? partIcon("sub") : rivalIcon(card)}<h3>${name}</h3><p>${does}</p></div>
+        <div class="pane">${mine ? `<div class="glass"><span class="yours">${this.key("move")} Keep working<i></i></span></div>` : `<canvas class="glass" data-rival="${card}"></canvas>`}</div>
         <div class="interest"><b>Interest</b><i><u></u></i><b></b></div></div>`;
     });
     const blades = Array.from({ length: 13 }, (_, i) => {
@@ -298,6 +296,13 @@ export class Hud {
     const { review } = game;
     const { age, after, taken, you, menu } = review;
     const offers = [...screen.querySelectorAll(".offer")];
+    // What it says about you is what you've been doing for the last minute.
+    if (age % 30 < 2 || !this.said) this.said = this.pitch();
+    this.write(offers[you].querySelector("p"), this.said);
+    const arrow = screen.querySelector(".yours i");
+    const way = this.greener();
+    arrow.hidden = way === null;
+    if (way !== null) arrow.style.transform = `rotate(${way}rad)`;
     const ease = (from, to, now = age) => {
       const t = Math.max(0, Math.min(1, (now - from) / (to - from)));
       return 1 - (1 - t) ** 3;
@@ -336,6 +341,36 @@ export class Hud {
     view.window = shut > 0 ? hole : null;
     const [x0, y0, x1, y1] = [hole.x, hole.y, hole.x + hole.w, hole.y + hole.h].map((n) => `${n.toFixed(1)}px`);
     screen.querySelector(".yard").style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${x0} ${y0}, ${x1} ${y0}, ${x1} ${y1}, ${x0} ${y1}, ${x0} ${y0})`;
+  }
+
+  pitch() {
+    const { goods, mends, inside } = this.game.pitch();
+    const fires = goods.map(({ name, sides }) => `${name.replace(/-Pack$/, "-Packs")} from the ${list(sides.map((side) => ["", "right", "back", "left"][side]))}`);
+    const more = inside && `Has ${inside > 1 ? `${COUNT[inside] || inside} more factories` : "another factory"} inside, still running.`;
+    // A name broken at its hyphen is hard to read.
+    return ["Eats land.", `Fires ${list(fires) || "nothing"}.`, mends && "Mends itself.", more].filter(Boolean).join(" ").replaceAll("-", "\u2011");
+  }
+
+  // The way to uncut land, when there's hardly any ahead and the window is too small to see it. Null when you're doing fine.
+  greener() {
+    const { game } = this;
+    const { player, half, ground, modeTicks } = game;
+    if (this.wayAt !== undefined && Math.abs(modeTicks - this.wayAt) < 8) return this.way;
+    this.wayAt = modeTicks;
+    const uncut = (angle, far) => {
+      let sum = 0;
+      for (let d = half + 1; d < far; d += 1.5) {
+        const type = ground.at(player.x + Math.cos(angle) * d, player.y + Math.sin(angle) * d);
+        if (type > BARE && type !== FENCE && type !== WATER) sum += 1 / (d + 4);
+      }
+      return sum;
+    };
+    const angles = Array.from({ length: 24 }, (_, i) => (i / 24) * Math.PI * 2);
+    const worth = angles.map((angle) => uncut(angle, 26));
+    const best = worth.indexOf(Math.max(...worth));
+    const ahead = uncut(player.a, half + 12) / Math.max(0.01, uncut(angles[best], half + 12));
+    // Once it's showing, it stays until you're well on the way.
+    return (this.way = worth[best] && ahead < (this.way === null || this.way === undefined ? 0.4 : 0.8) ? angles[best] : null);
   }
 
   // It took you. The same notice you gave everyone else.
