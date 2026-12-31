@@ -22,8 +22,9 @@ export class Pilot {
       this.pressed = null;
       return;
     }
-    if (game.mode === "drive") return BOTS.mower(this.eyes, this.rng);
+    if (game.driving && !game.settled) return BOTS.mower(this.eyes, this.rng);
     pad.axes[0] = pad.axes[1] = 0;
+    if (game.settled) return this.push("place");
     if (game.modeTicks < 60) return;
     if (game.mode === "build") return this.build();
     this.wanted = null;

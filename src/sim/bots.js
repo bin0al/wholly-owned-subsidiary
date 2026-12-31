@@ -6,36 +6,11 @@ import { canSwallow, isHidden } from "./creatures.js";
 import { survey } from "./factory.js";
 
 // Drives toward food and away from trouble; puts each new part where it does most.
-function mower(game, rng, { always, never, reckless } = {}) {
-  if (game.mode === "drive") {
+function mower(game, rng, { always, never, reckless, idle } = {}) {
+  if (game.settled) return game.press("place");
+  if (game.driving) {
     if (game.tick % 8) return;
-    const { player } = game;
-    let x = 0;
-    let y = 0;
-    let best = -Infinity;
-    for (let i = 0; i < 16; i++) {
-      const angle = (i / 16) * Math.PI * 2;
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
-      let score = Math.cos(angle - player.a) * 1.5 + rng.next() * 0.3;
-      for (let far = 2; far < 22; far += 2) {
-        const type = game.ground.at(player.x + cos * far, player.y + sin * far);
-        if (type === -1) score -= 3 / far;
-        else if (type > BARE && type !== FENCE && type !== WATER && (type !== BUSH || game.level >= 3)) score += 2.4 / (far + 2);
-      }
-      for (const good of game.goods) score += pull(player, good, cos, sin, 5);
-      for (const creature of game.creatures) {
-        if (creature.kind.wave && !canSwallow(game, creature) && (reckless || game.river.due > 2.4)) continue;
-        if (isHidden(creature) || (creature.boss && !canSwallow(game, creature))) continue;
-        score += canSwallow(game, creature) ? pull(player, creature, cos, sin, creature.boss ? 500 : creature.kind.wave ? 60 : 7 / creature.shrink) : -pull(player, creature, cos, sin, creature.kind.damage * 0.9);
-      }
-      for (const node of game.river?.nodes || []) {
-        if (node === game.river.end && game.river.served) score += chase(player, node, cos, sin) * (reckless || game.river.due > 1.9 ? 14 : Math.hypot(node.x - player.x, node.y - player.y) < 7.5 ? -30 : 0);
-        else if (node.state !== "dry" && !game.river.tame(node) && node.frozen <= 0) score -= pull(player, node, cos, sin, 5);
-      }
-      if (!reckless) for (const bolt of game.bolts) score -= pull(player, bolt, cos, sin, 14);
-      if (score > best) [best, x, y] = [score, cos, sin];
-    }
+    const { x, y } = idle && game.mode !== "drive" ? { x: 0, y: 0 } : roam(game, rng, reckless);
     game.steer(x, y);
   } else if (game.mode === "pick") {
     if (game.modeTicks <= 13) return;
@@ -45,6 +20,38 @@ function mower(game, rng, { always, never, reckless } = {}) {
     build(game, rng);
     game.resume();
   } else if (game.mode === "title") game.press("place");
+}
+
+// The way to head right now. Whatever owns you in the end drives like this too.
+export function roam(game, rng, reckless = false) {
+  const { player } = game;
+  let x = 0;
+  let y = 0;
+  let best = -Infinity;
+  for (let i = 0; i < 16; i++) {
+    const angle = (i / 16) * Math.PI * 2;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    let score = Math.cos(angle - player.a) * 1.5 + rng.next() * 0.3;
+    for (let far = 2; far < 22; far += 2) {
+      const type = game.ground.at(player.x + cos * far, player.y + sin * far);
+      if (type === -1) score -= 3 / far;
+      else if (type > BARE && type !== FENCE && type !== WATER && (type !== BUSH || game.level >= 3)) score += 2.4 / (far + 2);
+    }
+    for (const good of game.goods) score += pull(player, good, cos, sin, 5);
+    for (const creature of game.creatures) {
+      if (creature.kind.wave && !canSwallow(game, creature) && (reckless || game.river.due > 2.4)) continue;
+      if (isHidden(creature) || (creature.boss && !canSwallow(game, creature))) continue;
+      score += canSwallow(game, creature) ? pull(player, creature, cos, sin, creature.boss ? 500 : creature.kind.wave ? 60 : 7 / creature.shrink) : -pull(player, creature, cos, sin, creature.kind.damage * 0.9);
+    }
+    for (const node of game.river?.nodes || []) {
+      if (node === game.river.end && game.river.served) score += chase(player, node, cos, sin) * (reckless || game.river.due > 1.9 ? 14 : Math.hypot(node.x - player.x, node.y - player.y) < 7.5 ? -30 : 0);
+      else if (node.state !== "dry" && !game.river.tame(node) && node.frozen <= 0) score -= pull(player, node, cos, sin, 5);
+    }
+    if (!reckless) for (const bolt of game.bolts) score -= pull(player, bolt, cos, sin, 14);
+    if (score > best) [best, x, y] = [score, cos, sin];
+  }
+  return { x, y };
 }
 
 function pull(player, thing, cos, sin, weight) {
@@ -116,7 +123,7 @@ function visit(builder, trail) {
 // Finds crashes, not balance.
 function fumbler(game, rng) {
   if (game.mode === "paused") return game.press("back");
-  if (game.mode === "drive") {
+  if (game.driving) {
     if (rng.next() < 0.003) game.press(rng.pick(["factory", "back"]));
     else mower(game, rng);
     return;
@@ -128,7 +135,10 @@ function fumbler(game, rng) {
   if (rng.next() < 0.8) game.release(action);
 }
 
-export const BOTS = { mower, fumbler };
+// Plays a whole run properly and then, on the last screen, lets go of the wheel.
+const loafer = (game, rng, taste) => mower(game, rng, { ...taste, idle: true });
+
+export const BOTS = { mower, fumbler, loafer };
 
 export function playRun(Game, seed, botName, { limit = 60 * 60 * 25, from, taste } = {}) {
   const bot = BOTS[botName];

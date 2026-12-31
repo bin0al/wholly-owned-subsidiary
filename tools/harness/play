@@ -419,6 +419,7 @@ function measure(results) {
     unfinished: results.filter(({ mode }) => !["won", "dead"].includes(mode)).length,
     medianSeconds: middle(results.map(({ seconds }) => seconds)),
     secondsToWin: spread(wins),
+    endings: results.reduce((count, { ending = "none" }) => ({ ...count, [ending]: (count[ending] || 0) + 1 }), {}),
     wonIn8To14Minutes: `${wins.filter((time) => time >= 480 && time <= 840).length} of ${wins.length}`,
     medianShots: middle(results.map(({ shots }) => shots)),
     medianWasted: middle(results.map(({ wasted }) => wasted)),

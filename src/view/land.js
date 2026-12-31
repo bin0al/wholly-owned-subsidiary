@@ -63,8 +63,8 @@ export class Land {
 
     const swaying = inkMaterial({ sway: true });
     this.tufts = new Swarm(scene, flora.tuft(), 2600, { material: swaying, outlined: false, shadow: false });
-    this.flowers = new Swarm(scene, flora.flower(), 1400, { material: swaying, outlined: false });
-    this.bushes = new Swarm(scene, flora.bush(), 900, { outlined: true });
+    this.flowers = new Swarm(scene, flora.flower(), 3000, { material: swaying, outlined: false });
+    this.bushes = new Swarm(scene, flora.bush(), 3000, { outlined: true });
     this.trees = new Swarm(scene, flora.tree(), 900, { outlined: true });
     this.fences = new Swarm(scene, flora.fence(), 500, { outlined: false });
     this.forests = new Swarm(scene, flora.forest(), 900, { outlined: true });
@@ -113,7 +113,8 @@ export class Land {
     }
     const n = ground.size;
     const [leafA, leafB, leafC] = GREENS[ground.tier];
-    const small = SMALL[ground.tier];
+    // From high enough up, a blade of grass is less than a dot.
+    const small = SMALL[ground.tier] * Math.max(0, Math.min(1, (56 - reachY) / 22));
     for (let y = Math.max(0, Math.floor(cy - reachY)); y <= Math.min(n - 1, cy + reachY * 0.8); y++) {
       for (let x = Math.max(0, Math.floor(cx - reachX)); x <= Math.min(n - 1, cx + reachX); x++) {
         const type = ground.cells[y * n + x];
@@ -125,10 +126,10 @@ export class Land {
         const py = y + 0.2 + v * 0.6;
         const size = 0.8 + ((roll % 211) / 211) * 0.5;
         if (type === GRASS) {
-          if (u < 0.42) this.tufts.add(pose(px, 0, py, u * 40, size * 1.15 * small), v < 0.5 ? leafB : leafC);
+          if (u < 0.42 && small) this.tufts.add(pose(px, 0, py, u * 40, size * 1.15 * small), v < 0.5 ? leafB : leafC);
         } else if (type === FLOWER) {
-          this.flowers.add(pose(px, 0, py, u * 6, size * 1.25 * small));
-          if (v < 0.4) this.tufts.add(pose(x + v, 0, y + u, v * 40, size * small), leafC);
+          this.flowers.add(pose(px, 0, py, u * 6, size * 1.25 * Math.max(small, SMALL[ground.tier] * 0.6)));
+          if (v < 0.4 && small) this.tufts.add(pose(x + v, 0, y + u, v * 40, size * small), leafC);
         } else if (type === BUSH) {
           const flat = this.squash(y * n + x, px, py, game);
           const wide = size * (1 + flat * 0.3);

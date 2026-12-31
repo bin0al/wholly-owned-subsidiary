@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { LAYERS, CORES } from "../data/parts.js";
 import { CREATURES } from "../data/creatures.js";
-import { FOLD_SCALE, FOLD_TICKS, GRID, HILL, SURGE } from "../data/tuning.js";
+import { ACQUIRED, FOLD_SCALE, FOLD_TICKS, GRID, HILL, NOTICE, REVIEW, SURGE } from "../data/tuning.js";
 import { isEdible, canSwallow, isHidden } from "../sim/creatures.js";
 import { share } from "../sim/river.js";
 import { at } from "../sim/factory.js";
@@ -26,7 +26,7 @@ export class View {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(INK.paper);
-    this.camera = new THREE.PerspectiveCamera(FOV, 1, 1, 400);
+    this.camera = new THREE.PerspectiveCamera(FOV, 1, 1, 900);
     this.sun = new THREE.DirectionalLight(0xffffff, Math.PI);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -35,10 +35,17 @@ export class View {
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
 
+    // Whatever is taking an interest is never drawn, only the light it stands in. Its shadow is all there is.
+    const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    this.looming = [machine.tray(), machine.header(), machine.reel()].map((each) => new Swarm(this.scene, each, 1, { outlined: false, material: unseen }));
+    this.gloom = 0; // how much of the light is gone
+    this.window = null; // the part of the screen the game is seen through, when it's a window on a card
+
     this.land = new Land(this.scene);
     this.water = new Water(this.scene);
     this.spring = new Swarm(this.scene, flora.spring(), 1);
     this.factory = new FactoryView(this.scene);
+    this.factory.swarms.tag.mesh.receiveShadow = false; // a price is always legible
     this.rises = new WeakMap(); // how high each swell stands
     this.creatures = {};
     for (const [name, make] of Object.entries(creatures)) {
@@ -126,6 +133,7 @@ export class View {
     const eye = new THREE.Vector3();
     const gaze = new THREE.Quaternion();
     const look = new THREE.Matrix4();
+    if (game.mode === "picked") return this.leaving();
     if (game.mode === "build") {
       const grid = this.editPose();
       const centre = new THREE.Vector3().setFromMatrixPosition(grid);
@@ -147,14 +155,39 @@ export class View {
     const z = player.y + (game.mode === "title" ? -0.6 : Math.sin(player.a) * player.v * 0.32);
     // Near the edge the machine leaves the middle of the screen, so there's less nothing to look at.
     const { size } = game.ground;
-    const wide = Math.min(size / 2, distance * 0.27 * this.camera.aspect * 0.62);
-    const deep = Math.min(size / 2, distance * 0.27 * 0.7);
+    // In a window on a card there's no room for that, so it stays in the middle.
+    const roomy = game.mode === "review" || game.mode === "noticed" ? 0 : 1;
+    const wide = Math.min(size / 2, distance * 0.27 * this.camera.aspect * 0.62) * roomy;
+    const deep = Math.min(size / 2, distance * 0.27 * 0.7) * roomy;
     this.follow.x += (Math.max(wide, Math.min(size - wide, x)) - this.follow.x) * 0.08;
     this.follow.y += (Math.max(deep, Math.min(size - deep, z)) - this.follow.y) * 0.08;
     const target = new THREE.Vector3(this.follow.x, 0, this.follow.y);
     eye.set(target.x, Math.sin(PITCH) * distance, target.z + Math.cos(PITCH) * distance);
     gaze.setFromRotationMatrix(look.lookAt(eye, target, new THREE.Vector3(0, 0, -1)));
     return { eye, gaze, near: distance };
+  }
+
+  // Out of the tile you were stamped into, past the grid it's in and the machine that grid is on,
+  // until the whole lawn is one square and you're somewhere in it.
+  leaving() {
+    const { game } = this;
+    const { player, half, seat, modeTicks } = game;
+    const ease = (from, to) => {
+      const t = Math.max(0, Math.min(1, (modeTicks - from) / (to - from)));
+      return t * t * (3 - 2 * t);
+    };
+    const cell = half * CELL;
+    const near = ((cell * 0.84) / GRID) * 13;
+    const far = near * (cell * 26 / near) ** ease(50, ACQUIRED.still) * (250 / (cell * 26)) ** ease(ACQUIRED.still, ACQUIRED.out);
+    const tile = new THREE.Vector3((GRID - 1) / 2 - seat.y, 0.1, seat.x - (GRID - 1) / 2).applyMatrix4(this.gridPose());
+    const hull = new THREE.Vector3(player.x, half * TRAY, player.y);
+    const lawn = new THREE.Vector3(game.ground.size / 2, 0, game.ground.size / 2);
+    const target = tile.lerp(hull, ease(60, ACQUIRED.still)).lerp(lawn, ease(ACQUIRED.still + 90, ACQUIRED.out));
+    const pitch = 1.35 + (PITCH - 1.35) * ease(60, ACQUIRED.still) + 0.3 * ease(ACQUIRED.still, ACQUIRED.out);
+    [this.follow.x, this.follow.y] = [target.x, target.z];
+    const eye = new THREE.Vector3(target.x, target.y + Math.sin(pitch) * far, target.z + Math.cos(pitch) * far);
+    const gaze = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(eye, target, new THREE.Vector3(0, 0, -1)));
+    return { eye, gaze, near: far };
   }
 
   snap() {
@@ -188,7 +221,10 @@ export class View {
     this.roll += game.player.v / 60;
     for (const event of events) this.react(event);
     const { eye, gaze, near } = this.wish();
-    const pace = game.mode === "folding" ? 0.022 : game.mode === "build" ? 0.2 : 0.11;
+    const pace = game.mode === "picked" ? 1 : game.mode === "folding" ? 0.022 : game.mode === "build" ? 0.2 : 0.11;
+    // The light goes when the press comes down, and it's back once whoever it was has made up its mind.
+    const dark = game.mode === "review" && game.review.taken === game.review.you ? Math.max(0, game.review.after / REVIEW.after - 0.45) * 1.9 : 0;
+    this.gloom = dark || this.gloom * 0.94;
     this.eye.lerp(eye, pace);
     this.gaze.slerp(gaze, pace);
     this.near += (near - this.near) * pace;
@@ -425,6 +461,10 @@ export class View {
         this.burst(event.x, event.y, 0.6, [0x2f9aa3, 0x57b7b4, INK.paper], 14, 7, 0.26);
         this.ring(event.x, event.y, 2.6, INK.paper, 0.26);
         break;
+      case "acquired":
+        this.shake = 0.12;
+        this.bits.length = this.rings.length = this.trash.length = 0;
+        break;
       case "won":
         this.shake = 1;
         this.burst(game.player.x, game.player.y, 1.5, [0xb8c2d2, INK.paper, LAYERS.fizz.ink], 60, 11, 0.4);
@@ -436,7 +476,7 @@ export class View {
     const { camera } = this;
     camera.position.copy(this.eye);
     camera.quaternion.copy(this.gaze);
-    camera.near = this.game.mode === "build" ? Math.min(1, this.near * 0.3) : 1;
+    camera.near = Math.min(1, this.near * 0.3);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
   }
@@ -446,13 +486,14 @@ export class View {
     const { player } = game;
     this.aim();
     if (this.shake > 0.01) {
-      camera.position.x += Math.sin(this.time * 71) * this.shake * 0.35;
-      camera.position.y += Math.sin(this.time * 93) * this.shake * 0.35;
+      const sway = game.mode === "picked" ? this.near / 36 : 1;
+      camera.position.x += Math.sin(this.time * 71) * this.shake * 0.35 * sway;
+      camera.position.y += Math.sin(this.time * 93) * this.shake * 0.35 * sway;
     }
     const close = game.mode === "build";
     camera.updateMatrixWorld();
     this.lightUp(player);
-    outline.width.value = close ? 0.0026 : 0.0017;
+    outline.width.value = close || this.near < 4 ? 0.0026 : 0.0017;
 
     const seen = this.eye.y * 0.36 + 4;
     this.water.draw(game.river);
@@ -463,14 +504,57 @@ export class View {
     if (close) this.drawEditor();
     this.drawCreatures();
     this.drawLoose();
+    if (game.mode === "noticed" || game.mode === "passed") this.loom();
     finishSwarms();
+    this.crop();
     this.renderer.render(this.scene, camera);
+  }
+
+  // Seen through a window, the game keeps its size: the window closes in round you, and you stay where you are.
+  crop() {
+    const { renderer, window: hole } = this;
+    const { x, y } = this.offset;
+    renderer.setViewport(x, -y, innerWidth, innerHeight);
+    renderer.setScissorTest(Boolean(hole));
+    if (hole) renderer.setScissor(hole.x, innerHeight - hole.y - hole.h, Math.max(0, hole.w), Math.max(0, hole.h));
+  }
+
+  // How far the middle of the picture is from the middle of the screen, in pixels, down and to the right.
+  get offset() {
+    const { window: hole } = this;
+    return hole ? { x: hole.x + (hole.w - innerWidth) / 2, y: hole.y + (hole.h - innerHeight) / 2 } : { x: 0, y: 0 };
+  }
+
+  // Something passes between you and the sun, teeth first, and stops. Then you have a price tag.
+  loom() {
+    const { game, factory } = this;
+    const { player, half, mode, modeTicks } = game;
+    const height = 21;
+    const size = 34;
+    const t = Math.max(0, Math.min(1, (modeTicks - 40) / 110));
+    const away = mode === "passed" ? 1 - Math.min(1, modeTicks / 70) ** 2 : 1 - (1 - t) ** 2.2;
+    const here = this.loomed && mode === "passed" ? this.loomed : (this.loomed = { x: player.x, y: player.y });
+    // The sun stands to one side, so the thing itself is too.
+    const place = pose(here.x - (14 / 32) * height - (1 - away) * 100, height, here.y - (13 / 32) * height, 0, size, 0.1, size);
+    if (away > 0) {
+      this.looming[0].add(place);
+      this.looming[1].add(within(place, 1.18, 0, 0, 0, 1, 1, 1.22));
+      this.looming[2].add(within(place, 1.32, 0, 0, 0, 1, 1, 1.18));
+    }
+    const pop = mode === "passed" ? Math.max(0, 1 - modeTicks / 45) : Math.max(0, Math.min(1, (modeTicks - NOTICE * 0.66) / 14));
+    if (!pop) return;
+    const bounce = 1 + Math.sin(pop * Math.PI) * 0.35;
+    factory.swarms.tag.add(pose(player.x, half * 1.5 + (mode === "passed" ? 0 : (1 - pop) * 5), player.y, Math.PI / 2, 2.6 * bounce * pop));
   }
 
   // The shadows get finer the closer the camera comes: three factories down, a belt is thinner than a blade of grass.
   lightUp(player) {
     const { sun } = this;
-    const wide = Math.max(0.3, Math.min(27, this.near * 0.75));
+    const { mode } = this.game;
+    const looming = mode === "noticed" || mode === "passed";
+    sun.intensity = Math.PI * (1 - Math.min(1, this.gloom));
+    sun.shadow.intensity = looming ? 0.72 : 1;
+    const wide = Math.max(0.3, Math.min(looming ? 44 : 27, this.near * (looming ? 1.4 : 0.75)));
     const centre = wide < 26 ? new THREE.Vector3(this.eye.x, this.eye.y, this.eye.z).add(new THREE.Vector3(0, 0, -this.near).applyQuaternion(this.gaze)) : new THREE.Vector3(player.x, 0, player.y);
     sun.target.position.copy(centre);
     sun.position.set(centre.x - 14, centre.y + 32, centre.z - 13);
@@ -789,6 +873,9 @@ export class View {
   // Screen to world
 
   cast(px, py, height) {
+    const { x, y } = this.offset;
+    px -= x;
+    py -= y;
     const point = new THREE.Vector2((px / innerWidth) * 2 - 1, 1 - (py / innerHeight) * 2);
     this.aim(); // the last frame drawn may be out of date
     this.pointer.setFromCamera(point, this.camera);
@@ -799,7 +886,8 @@ export class View {
   onScreen(x, height, y) {
     this.aim();
     const point = new THREE.Vector3(x, height, y).project(this.camera);
-    return { x: point.x, y: point.y };
+    const { x: right, y: down } = this.offset;
+    return { x: point.x + (right * 2) / innerWidth, y: point.y - (down * 2) / innerHeight };
   }
 
   groundAt(px, py) {

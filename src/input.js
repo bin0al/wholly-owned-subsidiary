@@ -39,7 +39,7 @@ export class Input {
       if (event.button !== 0) return;
       this.mouse.held = true;
       if (this.game.mode === "build") this.overGrid && this.game.press("place");
-      else if (["title", "dead", "won"].includes(this.game.mode)) this.game.press("place");
+      else if (["title", "picked", "passed"].includes(this.game.mode)) this.game.press("place");
     });
     surface.addEventListener("pointerup", (event) => {
       if (event.button !== 0 || !this.mouse.held) return;
@@ -109,7 +109,7 @@ export class Input {
     for (const action of REPEATS) {
       if (!this.down.has(action)) continue;
       this.down.set(action, -Infinity);
-      if (this.scene === "drive") this.game.press(action);
+      if (this.game.driving) this.game.press(action);
     }
   }
 
@@ -117,7 +117,7 @@ export class Input {
   tick() {
     const { game, mouse } = this;
     this.sync();
-    if (game.mode === "drive" && mouse.held) {
+    if (game.driving && mouse.held) {
       const spot = this.view.groundAt(mouse.x, mouse.y);
       if (spot) game.steer(...unit(spot.x - game.player.x, spot.y - game.player.y));
     }
@@ -142,8 +142,8 @@ export class Input {
     const y = pad.axes[1] || 0;
     const tilt = Math.hypot(x, y);
     if (now.size || tilt > 0.4) this.use("pad");
-    if (this.device !== "pad") return;
-    if (this.game.mode === "drive") this.game.steer(tilt > 0.2 ? x : 0, tilt > 0.2 ? y : 0);
+    if (this.device !== "pad") return void (this.padScene = this.game.mode);
+    if (this.game.driving) this.game.steer(tilt > 0.2 ? x : 0, tilt > 0.2 ? y : 0);
     else if (tilt > 0.55) now.add(Math.abs(x) > Math.abs(y) ? (x > 0 ? "right" : "left") : y > 0 ? "down" : "up");
     if (this.game.mode !== this.padScene) for (const action of REPEATS) if (now.has(action)) this.pad.add(action);
     this.padScene = this.game.mode;

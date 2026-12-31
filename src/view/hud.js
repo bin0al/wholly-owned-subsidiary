@@ -3,8 +3,11 @@ import { GROUND, HULL, LEVELS, FOLD_TICKS, MEND, PAYOUT } from "../data/tuning.j
 import { PARTS } from "../data/parts.js";
 import { describe, raw } from "../sim/product.js";
 import { isEdible } from "../sim/creatures.js";
+import { RIVALS } from "../data/rivals.js";
 import { partIcon, productIcon } from "./icons.js";
 import { Demo } from "./demo.js";
+import { paintPlate } from "./plate.js";
+import { paintRival, rivalIcon } from "./rivals.js";
 
 const BUTTONS = {
   keys: { place: "Space", back: "Esc", remove: "X", rotate: "R", cycle: "Q E", factory: "Tab", move: "WASD" },
@@ -21,6 +24,7 @@ const MEMOS = [
   "You are now too large for the shed. The shed has been processed.",
 ];
 const FLOORS = ["Factory floor", "Inside a subsidiary", "Inside a subsidiary of a subsidiary"];
+const COUNT = { 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine" };
 // What has to be eaten to finish each size class, once there's nothing left to grow into.
 const COURSE = { 2: "The weather", 3: "The river" };
 
@@ -94,7 +98,9 @@ export class Hud {
   advance(events) {
     this.demonstrate();
     if (this.claim && --this.claim.t <= 0) this.claim = null;
+    if (this.kept > 0) this.kept--;
     for (const { type, by, amount } of events) {
+      if (type === "keep") this.keep();
       if (type !== "hurt") continue;
       const same = this.claim?.by === by;
       this.claim = { by, amount: amount + (same ? this.claim.amount : 0), t: 100 };
@@ -114,7 +120,7 @@ export class Hud {
   draw() {
     const { game } = this;
     this.root.dataset.mode = game.mode;
-    const showLabel = ["drive", "pick", "paused"].includes(game.mode);
+    const showLabel = ["drive", "pick", "paused", "noticed"].includes(game.mode);
     this.label.hidden = !showLabel;
     const low = game.hp < HULL.hp * 0.35;
     this.alarm.hidden = game.mode !== "drive" || !(low || this.claim?.t > 88);
@@ -122,8 +128,11 @@ export class Hud {
     if (showLabel) this.write(this.label, this.facts());
     this.point();
     this.bill();
-    const screens = { title: this.title, pick: this.pick, build: this.build, paused: this.paused, folding: this.folding, dead: this.report, won: this.report };
+    const screens = { title: this.title, pick: this.pick, build: this.build, paused: this.paused, folding: this.folding, dead: this.report, won: this.report, review: this.review, picked: this.picked, passed: this.passed };
     this.write(this.screen, screens[game.mode]?.call(this) || "");
+    this.view.window = null;
+    if (game.mode === "review") this.consider();
+    if (game.mode === "won" || game.mode === "dead") this.drawPlate();
     if (game.mode === "pick" && this.dealt === game.cards) for (const canvas of this.screen.querySelectorAll("canvas")) this.demos[canvas.dataset.demo].paint(canvas);
   }
 
@@ -168,14 +177,14 @@ export class Hud {
     const last = need === Infinity;
     const prey = last ? this.lastCourse : null;
     const left = prey?.left ?? prey?.kind.helpings;
-    const order = prey?.flow ? `${Math.ceil((game.river.nodes.length / game.river.whole) * 100)}% left` : left ? `${left} ${left > 1 ? "helpings" : "helping"}, ${prey.state === "sunk" ? "served" : "aloft"}` : "";
+    const order = game.mode === "noticed" ? "0% left" : prey?.flow ? `${Math.ceil((game.river.nodes.length / game.river.whole) * 100)}% left` : left ? `${left} ${left > 1 ? "helpings" : "helping"}, ${prey.state === "sunk" ? "served" : "aloft"}` : "";
     return `
       <h2>Harvest Facts</h2>
       <p class="serving"><span>${HULLS[game.tier]}</span><span>Level ${game.level} of ${LEVELS}</span></p>
       <div class="row hull ${hull < 35 ? "low" : ""}"><b>Hull</b><i><u style="width:${hull}%"></u></i><b>${hull}%</b></div>
       <div class="row"><b>${game.level === LEVELS && !last ? "Merger" : "Growth"}</b><i><u style="width:${growth}%"></u></i><b>${last ? "Full" : `${growth}%`}</b></div>
       ${last ? `<p class="order"><b>${COURSE[game.tier]}</b><span>${order}</span></p>` : ""}
-      <p class="hint">${this.key("factory")} Factory ${this.device === "keys" ? "<kbd>M</kbd> Sound" : ""}</p>`;
+      <p class="hint">${game.mode === "noticed" ? "" : `${this.key("factory")} Factory`} ${this.device === "keys" ? "<kbd>M</kbd> Sound" : ""}</p>`;
   }
 
   title() {
@@ -256,25 +265,149 @@ export class Hud {
     return `<div class="stamp"><p>Effective immediately</p><h1>${game.defs[game.tier - 1].name}</h1><p>is a wholly owned subsidiary</p></div>`;
   }
 
+  // The level-up screen of whoever has the cursor now. It's written once; everything that moves is set by `consider`.
+  review() {
+    const { game } = this;
+    const { review } = game;
+    const { product, sides, mends, inside } = (this.pitched?.review === review ? this.pitched : (this.pitched = { review, ...game.pitch() }));
+    const ways = sides.map((side) => ["", "right", "back", "left"][side]);
+    const does = `Eats land. ${product ? `Fires ${describe(product, 2).replace(/-Pack\b/, "-Packs")} from the ${list(ways)}.` : "Fires nothing."}${mends ? " Mends itself." : ""} Has ${inside > 1 ? `${COUNT[inside] || inside} more factories` : "another factory"} inside, still running.`;
+    const cards = review.cards.map((card, i) => {
+      const mine = i === review.you;
+      const { name, does: line } = mine ? { name: game.defs[game.topId].name, does } : RIVALS[card];
+      return `<div class="offer ${mine ? "mine" : ""}">
+        <div class="top">${mine ? partIcon("sub") : rivalIcon(card)}<h3>${name}</h3><p>${line}</p></div>
+        <div class="pane">${mine ? `<div class="glass"><span class="yours">${this.key("move")} Keep working</span></div>` : `<canvas class="glass" data-rival="${card}"></canvas>`}</div>
+        <div class="interest"><b>Interest</b><i><u></u></i><b></b></div></div>`;
+    });
+    const blades = Array.from({ length: 13 }, (_, i) => {
+      const x = i * 135 - 30 + ((i * 47) % 60);
+      const tall = 560 + ((i * 211) % 330);
+      return `<path d="M${x - 75} 940 L${x + ((i * 83) % 190) - 95} ${940 - tall} L${x + 75} 940 Z" fill="${["#1a4a36", "#1d5a3c", "#164030"][i % 3]}"/><path d="M${x + 12} 940 L${x + ((i * 83) % 190) - 95} ${940 - tall} L${x + 75} 940 Z" fill="url(#dots)"/>`;
+    });
+    return `<div class="review">
+      <div class="yard"><svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice"><defs><pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><circle cx="13" cy="13" r="8.5" fill="#0f2c22"/></pattern></defs>${blades.join("")}</svg></div>
+      <div class="head"><h1>Level 2</h1><p class="news"><b>Regions</b> have been reclassified as produce.</p></div>
+      <div class="cards">${cards.join("")}</div>
+      <p class="keys"><kbd class="odd"><i></i></kbd> Take it</p></div>`;
+  }
+
+  // Where everything on that screen is right now. The window on your card is a hole, and the game shows through it.
+  consider() {
+    const { game, screen, view } = this;
+    const { review } = game;
+    const { age, after, taken, you, menu } = review;
+    const offers = [...screen.querySelectorAll(".offer")];
+    const ease = (from, to, now = age) => {
+      const t = Math.max(0, Math.min(1, (now - from) / (to - from)));
+      return 1 - (1 - t) ** 3;
+    };
+    const fall = (from, to) => Math.max(0, Math.min(1, (after - from) / (to - from))) ** 2;
+    const picked = taken === you;
+    offers.forEach((offer, i) => {
+      const on = i === menu;
+      offer.classList.toggle("on", on);
+      let [x, y, size] = [0, 0, 1];
+      if (i === you) {
+        const land = ease(44, 56);
+        size = 1 + (1 - land) * 0.12;
+        offer.style.visibility = age < 44 || (picked && after > 26) ? "hidden" : "visible";
+      } else x = (1 - ease(52 + i * 7, 84 + i * 7)) * (i < you ? -130 : 130);
+      if (taken !== null && i !== taken) y = fall(picked ? 6 : 24, picked ? 44 : 66) * 130;
+      if (taken === i) size = 1 + ease(0, 12, after) * 0.04;
+      if (taken === i && !picked) y = -fall(62, 88) * 150;
+      offer.style.transform = `translate(${x}vw, ${y}vh) translateY(${on ? -0.6 : 0}rem) scale(${size})`;
+      const share = Math.round(review.interest[i] * 100);
+      offer.querySelector("u").style.width = `${review.interest[i] * 100}%`;
+      const count = offer.querySelector(".interest b:last-child");
+      if (count.textContent !== `${share}%`) count.textContent = `${share}%`;
+    });
+    const words = ease(66, 84) * (taken === null ? 1 : 1 - ease(4, 20, after));
+    for (const part of [".head", ".keys"]) screen.querySelector(part).style.opacity = words;
+    for (const canvas of screen.querySelectorAll("canvas")) paintRival(canvas, canvas.dataset.rival, review.seconds);
+    screen.querySelector("svg").style.transform = `scale(1.04) skewX(${Math.sin(age / 190) * 1.1}deg)`;
+
+    // From the whole screen down to the window, and out again if you're the one.
+    const { left, top, width, height } = offers[you].querySelector(".glass").getBoundingClientRect();
+    const open = picked ? 1 - ease(26, 58, after) : 1;
+    const shut = ease(0, 46) * open;
+    const mix = (from, to) => from + (to - from) * shut;
+    const hole = { x: mix(0, left), y: mix(0, top), w: mix(innerWidth, width), h: mix(innerHeight, height) };
+    view.window = shut > 0 ? hole : null;
+    const [x0, y0, x1, y1] = [hole.x, hole.y, hole.x + hole.w, hole.y + hole.h].map((n) => `${n.toFixed(1)}px`);
+    screen.querySelector(".yard").style.clipPath = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${x0} ${y0}, ${x1} ${y0}, ${x1} ${y1}, ${x0} ${y1}, ${x0} ${y0})`;
+  }
+
+  // It took you. The same notice you gave everyone else.
+  picked() {
+    const { game } = this;
+    const { modeTicks } = game;
+    if (game.settled) return this.turnPage();
+    if (modeTicks < 6) return `<div class="slam"></div>`;
+    if (modeTicks < 24 || modeTicks > 330) return "";
+    return `<div class="stamp"><p>Effective immediately</p><h1>${game.record.name}</h1><p>is a wholly owned subsidiary</p></div>`;
+  }
+
+  passed() {
+    const { game } = this;
+    if (game.modeTicks < 40) return "";
+    return `<div class="stamp"><p>The position has been filled by</p><h1>${RIVALS[game.record.chosen].name}</h1><p>We will keep you on file</p></div>${game.settled ? this.turnPage() : ""}`;
+  }
+
+  turnPage() {
+    return `<p class="page">${this.key("place")} Read the annual report</p>`;
+  }
+
   report() {
     const { game } = this;
-    const { stats } = game;
-    const won = game.mode === "won";
-    const river = game.killer === "River" ? "The River" : `A ${game.killer}`;
+    const { menu, record } = game;
+    const { ending, stats, tier, level, chosen } = record;
+    const killer = game.killer === "River" ? "The River" : `A ${game.killer}`;
+    const [title, line] = {
+      dead: ["Liquidated", `${killer} has acquired a controlling interest in your hull.`],
+      picked: ["Acquired", "You drank the river, and somebody noticed. Everything you built is still running, in one tile of something else."],
+      passed: ["Passed over", `You drank the river, and somebody noticed. They went with ${RIVALS[chosen]?.name.replace(/^(The|A) /, (word) => word.toLowerCase())}. You remain independent, which is the word we are using.`],
+    }[ending];
     const eaten = Object.entries(stats.eaten).sort((a, b) => b[1] - a[1]);
     const best = Object.values(stats.fired).sort((a, b) => b.count * b.product.price - a.count * a.product.price)[0];
     const time = `${Math.floor(stats.ticks / 3600)}:${String(Math.floor(stats.ticks / 60) % 60).padStart(2, "0")}`;
     const row = (name, value) => `<div class="fact"><span>${name}</span><b>${value}</b></div>`;
-    return `<div class="notice wide">
-      <h1>${won ? "You have drunk the river" : "Liquidated"}</h1>
-      <p>${won ? "All of it, back to the spring. The map is being reprinted without it." : `${river} has acquired a controlling interest in your hull.`}</p>
-      ${row("Time trading", time)}
-      ${row("Reached", `${HULLS[game.tier]}, level ${game.level}`)}
-      ${row(`${GROUND[game.tier].name}, left bare`, `${Math.round(stats.bare * 100)}%`)}
-      ${row("Sales", stats.shots.toLocaleString("en"))}
-      ${best ? row("Top earner", describe(best.product)) : ""}
-      ${eaten.slice(0, 5).map(([name, count]) => row(`${plural(name)} processed`, count)).join("")}
-      ${row("Swallowed and thrown away", `${Math.round((stats.spilledMass / Math.max(1, stats.swallowedMass)) * 100)}%`)}
-      <p class="go">${this.key("place")} Incorporate again</p></div>`;
+    const button = (i, name) => `<button class="line ${menu === i ? "on" : ""}" data-do="menu" data-value="${i}">${name}</button>`;
+    return `<div class="report">
+      <div class="side">
+        <h1>${title}</h1>
+        <p>${line}</p>
+        ${row("Time trading", time)}
+        ${row("Reached", `${HULLS[tier]}, level ${level}`)}
+        ${row(`${GROUND[tier].name}, left bare`, `${Math.round(stats.bare * 100)}%`)}
+        ${row("Sales", stats.shots.toLocaleString("en"))}
+        ${best ? row("Top earner", describe(best.product)) : ""}
+        ${eaten.filter(([name]) => name !== "River").slice(0, 5).map(([name, count]) => row(`${plural(name)} processed`, count.toLocaleString("en"))).join("")}
+        ${row("Swallowed and thrown away", `${Math.round((stats.spilledMass / Math.max(1, stats.swallowedMass)) * 100)}%`)}
+        <div class="choices">${button(0, "Incorporate again")}${button(1, this.kept > 0 ? "Copy kept" : "Keep a copy of the picture")}<p>${this.key("place")} Choose</p></div>
+      </div>
+      <canvas class="plate"></canvas></div>`;
+  }
+
+  drawPlate() {
+    const canvas = this.screen.querySelector(".plate");
+    const ratio = Math.min(devicePixelRatio, 2);
+    const [width, height] = [Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio)];
+    if (!width) return;
+    if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
+    paintPlate(canvas.getContext("2d"), width, height, this.game);
+  }
+
+  // The picture on its own, large enough to print.
+  keep() {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 2240, height: 1700 });
+    paintPlate(canvas.getContext("2d"), canvas.width, canvas.height, this.game);
+    const { name } = this.game.record;
+    canvas.toBlob((blob) => {
+      const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `${name.replace(/[^\w& -]/g, "")}.png` });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+    });
+    this.kept = 150;
   }
 }

@@ -737,7 +737,7 @@ test("the river leans toward you, floods the ground, and carries what's in it", 
   assert.equal(game.ground.at(now.x, now.y), WATER);
 });
 
-test("the river hurts, until it's on the menu; then it goes down from the wet end to the spring, and that's the run", () => {
+test("the river hurts, until it's on the menu; then it goes down from the wet end to the spring, and then something notices", () => {
   const game = driving(3);
   reach(game, "river");
   const { river, player } = game;
@@ -767,7 +767,7 @@ test("the river hurts, until it's on the menu; then it goes down from the wet en
     run(game, 1);
     if (game.mode === "drive") assert.ok(river.nodes.length <= whole);
   }
-  assert.equal(game.mode, "won");
+  assert.equal(game.mode, "noticed");
   assert.equal(river.nodes.length, 0);
 });
 

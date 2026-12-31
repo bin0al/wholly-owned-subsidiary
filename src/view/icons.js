@@ -7,6 +7,9 @@ const css = (hex) => `#${hex.toString(16).padStart(6, "0")}`;
 const cache = new Map();
 const SIZE = 96;
 
+// A picture drawn once and kept, about 84 units across from the middle out.
+export const sketch = (id, paint) => picture(id, paint);
+
 function picture(id, paint) {
   if (!cache.has(id)) {
     const canvas = document.createElement("canvas");

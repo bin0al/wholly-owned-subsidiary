@@ -12,7 +12,7 @@ const QUARTER = Math.PI / 2;
 const BELTS = ["belt", "bendRight", "bendLeft"];
 
 // How far along its way through a cell something is, from side `from` (t = 0) to side `to` (t = 1).
-function along(from, to, t) {
+export function along(from, to, t) {
   const [fx, fz] = [Math.cos(from * QUARTER) / 2, Math.sin(from * QUARTER) / 2];
   const [tx, tz] = [Math.cos(to * QUARTER) / 2, Math.sin(to * QUARTER) / 2];
   if (from === opposite(to)) return { x: tx * (2 * t - 1), z: tz * (2 * t - 1), a: to * QUARTER };

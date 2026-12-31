@@ -53,6 +53,7 @@ export class River {
   }
 
   step(game, onTheMenu) {
+    if (!this.nodes.length) return this.flood(game); // what's left of it soaks away
     if (onTheMenu && !this.served) this.serve(game);
     this.fill();
     if (this.served) this.swell(game);
@@ -355,7 +356,7 @@ export class River {
       else game.damage(node, HULL.chew * 4 ** (game.tier - 1) * TICK, true);
     }
     while (sipped >= 0 && this.nodes.length > sipped) this.drink(game);
-    if (game.mode !== "drive") return;
+    if (!this.nodes.length) return;
     const spot = this.at(player.x, player.y);
     this.wading = Boolean(spot && spot.depth > -half * 0.3 && !spot.frozen && !this.tame(spot.node));
     if (!this.wading) return;
@@ -364,6 +365,12 @@ export class River {
     if (this.toll > 0) return;
     this.toll = RIVER.toll;
     game.hurt(KIND.damage, KIND.name);
+  }
+
+  // All of it at once, for the harness.
+  drain(game) {
+    game.setMode("drive");
+    while (this.nodes.length) this.drink(game);
   }
 
   // The last stretch goes down, and the bed under it is cardboard.

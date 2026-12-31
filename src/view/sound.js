@@ -1,5 +1,6 @@
 // Sound, all of it made here: till noises, machinery, and in-store music. A folded
-// factory's tune keeps playing on top, two octaves up and four times as fast.
+// factory's tune keeps playing on top, two octaves up and four times as fast. Whatever is
+// folding you has the same tune, two octaves down and four times as slow.
 import { FOLD_TICKS } from "../data/tuning.js";
 
 const SAVE = "wholly-owned-subsidiary/settings";
@@ -106,15 +107,21 @@ export class Sound {
     if (!this.ctx || this.ctx.state !== "running") return;
     const { game } = this;
     for (const event of events) this.play(event);
-    if (game.mode === "folding" && game.modeTicks === Math.floor(FOLD_TICKS / 2)) {
-      this.beep(90, 0.9, { type: "square", gain: 0.3, to: 28 });
-      this.noise(0.5, { pitch: 300, gain: 0.5, type: "lowpass" });
+    if (game.mode === "folding" && game.modeTicks === Math.floor(FOLD_TICKS / 2)) this.stamp();
+    if (game.mode === "noticed" && game.modeTicks === 70) {
+      this.beep(52, 3.2, { type: "triangle", gain: 0.3, to: 34 });
+      this.noise(3, { pitch: 110, gain: 0.5, type: "lowpass" });
     }
     if (game.mode === "build" && game.builder.edits !== this.edits) {
       this.edits = game.builder.edits;
       if (this.edits && this.ready("edit", 0.04)) this.noise(0.05, { pitch: 1900, q: 3, gain: 0.35 }), this.beep(190, 0.06, { type: "square", gain: 0.05 });
     }
     this.playMusic();
+  }
+
+  stamp() {
+    this.beep(90, 0.9, { type: "square", gain: 0.3, to: 28 });
+    this.noise(0.5, { pitch: 300, gain: 0.5, type: "lowpass" });
   }
 
   play(event) {
@@ -202,6 +209,26 @@ export class Sound {
       case "level":
         [76, 72, 79, 84].forEach((n, i) => this.beep(note(n), 0.7, { gain: 0.11, at: now + i * 0.16 }));
         break;
+      case "mode":
+        // Its level-up jingle, which is yours.
+        if (event.mode === "review") [76, 72, 79, 84].forEach((n, i) => this.beep(note(n - 24), 2.6, { type: "triangle", gain: 0.16, at: now + i * 0.64 }));
+        if (event.mode === "passed") [76, 72].forEach((n, i) => this.beep(note(n), 0.8, { gain: 0.12, at: now + i * 0.3 }));
+        break;
+      case "ponder":
+        this.beep(104, 0.22, { type: "triangle", gain: 0.3, to: 62 });
+        this.noise(0.12, { pitch: 180, gain: 0.35, type: "lowpass" });
+        break;
+      case "taken":
+        this.noise(0.4, { pitch: 150, q: 2, gain: 0.8 });
+        this.beep(80, 0.5, { type: "triangle", gain: 0.35, to: 40 });
+        break;
+      case "acquired":
+        this.stamp();
+        break;
+      case "keep":
+        this.beep(1568, 0.07, { type: "square", gain: 0.03 });
+        this.beep(2093, 0.2, { type: "square", gain: 0.03, at: now + 0.07 });
+        break;
       case "chosen":
         this.noise(0.08, { pitch: 600, q: 2, gain: 0.5 });
         break;
@@ -241,8 +268,12 @@ export class Sound {
     const { ctx, game } = this;
     const step = 60 / 112 / 2;
     if (this.next < ctx.currentTime - 0.3) this.next = ctx.currentTime + 0.05; // the tab was asleep
-    // Muffled while you're at the desk, as if through a wall.
-    this.tone.frequency.setTargetAtTime(["build", "pick", "paused"].includes(game.mode) ? 750 : 5200, ctx.currentTime, 0.15);
+    // Muffled while you're at the desk, as if through a wall, and under something enormous.
+    const looming = game.mode === "review" || (game.mode === "noticed" && game.modeTicks > 60);
+    this.tone.frequency.setTargetAtTime(looming || ["build", "pick", "paused"].includes(game.mode) ? 750 : 5200, ctx.currentTime, looming ? 0.6 : 0.15);
+    // Once you're a tile as well, your own tune is one of the tiny ones.
+    const layers = game.record?.ending === "picked" ? game.record.tier + 1 : game.tier;
+    if (game.mode !== "review") this.theirs = 0;
     while (this.next < ctx.currentTime + 0.14) {
       const { beat } = this;
       const at = this.next + (beat % 2 ? step * 0.12 : 0);
@@ -254,7 +285,7 @@ export class Sound {
       this.noise(0.045, { pitch: 7600, q: 0.7, gain: eighth % 4 === 2 ? 0.11 : 0.045, at, into });
       const tune = TUNE[beat % TUNE.length];
       if (tune && Math.floor(beat / TUNE.length) % 2 === 0) this.beep(note(tune), 0.5, { gain: 0.13, at, into });
-      for (let depth = 1; depth < game.tier; depth++) {
+      for (let depth = 1; depth < layers; depth++) {
         if (depth > 1) {
           this.trill(TUNE, beat, 4 ** depth, at, step, into);
           continue;
@@ -264,6 +295,11 @@ export class Sound {
           const tiny = TUNE[(beat * pace + i) % TUNE.length];
           if (tiny) this.beep(note(tiny + 24), 0.05, { type: "square", gain: 0.014, at: at + (i * step) / pace, into });
         }
+      }
+      if (game.mode === "review" && this.theirs++ % 4 === 0) {
+        const slow = TUNE[((this.theirs - 1) / 4) % TUNE.length];
+        if (slow) this.beep(note(slow - 24), 1.9, { type: "triangle", gain: 0.1, at });
+        if (this.theirs % 16 === 1) this.beep(note(CHORDS[Math.floor(this.theirs / 32) % CHORDS.length][0] - 12), 3.4, { type: "triangle", gain: 0.14, at });
       }
       this.beat++;
       this.next += step;

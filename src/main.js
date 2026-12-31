@@ -23,9 +23,10 @@ function tick() {
   sound.advance(events);
 }
 
+// The paperwork first: it knows where the window is that the game is seen through.
 function draw() {
-  view.draw();
   hud.draw();
+  view.draw();
 }
 
 if (harness) {

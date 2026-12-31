@@ -80,3 +80,12 @@ export const MEND = { most: 4, saved: 5 };
 // The same goes for growth from the shareholders, as a share of the level. A folded factory gets stuck sixteen times faster.
 export const PAYOUT = { most: 0.018, saved: 0.09 };
 export const SCORES = { heal: 1.5, dividend: 0.75, wrap: 1.5, crate: 1.1 };
+
+// The end of a run. NOTICE and PASSED are ticks, and so are the numbers in ACQUIRED: how long the
+// thing that picked you stands still, and when the view has pulled out far enough to turn the page.
+export const NOTICE = 270;
+export const PASSED = 150;
+export const ACQUIRED = { still: 210, out: 660 };
+// How something else chooses a card. Seconds, except `after` in ticks. `memory` is how
+// long what you turned out goes on counting. `full` is how long it looks at a card before taking it, when that card is at par.
+export const REVIEW = { open: 1.9, read: 1.8, think: 0.3, step: 0.22, doubt: 1.4, sure: 0.68, sway: 1.15, full: 9, slowest: 0.5, fastest: 1.5, memory: 3.5, after: 90 };
