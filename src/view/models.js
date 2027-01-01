@@ -242,6 +242,15 @@ export const parts = {
   dividend: body(black, piece(box(0.6, 0.06, 0.6), 0x44414b, { at: [-0.06, 0.56, 0] }), piece(tube(0.2, 0.2, 0.12, 12), 0xffffff, { at: [-0.06, 0.6, 0] }), piece(box(0.05, 0.14, 0.24), black, { at: [-0.06, 0.62, 0] })),
   // A way out of a subsidiary: a gap in its wall, and the arrow every machine has.
   gate: () => shape([piece(box(0.1, 0.135, 0.4), steelDark, { at: [0.455, 0.125, 0] }), arrow(paper, [0.47, 0.22, 0], 1.25)]),
+  // The same two while you're standing in it. The walls are cut low and the front comes off, so nothing hides the edges or the chutes.
+  gap: () => shape([piece(box(0.1, 0.045, 0.22), steelDark, { at: [0.46, 0.105, 0] })]),
+  shell: () => shape([
+    piece(box(0.98, 0.08, 0.98), hullDark, { at: [0, 0.04, 0] }),
+    piece(box(0.86, 0.03, 0.86), 0xc9cdd6, { at: [0, 0.09, 0] }),
+    ...[-1, 1].flatMap((s) => [piece(box(0.98, 0.04, 0.06), hull, { at: [0, 0.1, s * 0.46] }), piece(box(0.06, 0.04, 0.98), hull, { at: [s * 0.46, 0.1, 0] })]),
+  ]),
+  // Where crates are opened and packed, against the outside of its wall. Measured in the cells inside.
+  bay: () => shape([piece(box(1.2, 0.6, 1.2), hull, { at: [0, -0.34, 0] }), piece(box(1.06, 0.04, 1.06), paper, { at: [0, -0.03, 0] })]),
   sub: () => shape([
     piece(box(0.98, 0.08, 0.98), hullDark, { at: [0, 0.04, 0] }),
     piece(box(0.86, 0.03, 0.86), 0xc9cdd6, { at: [0, 0.09, 0] }),

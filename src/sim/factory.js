@@ -88,6 +88,7 @@ export class Factory {
         cell.boxes = same ? old.boxes : [null, [], [], []];
         cell.ready = same ? old.ready : [null, null, null, null];
         cell.pace = [0, 0, 0, 0];
+        cell.via = [2, 2, 2, 2]; // the row or column the last thing left each side by, for show
       } else if (old && old.part !== "sub" && old.part !== "bridge" && plan.part !== "bridge" && old.slots[0].item) {
         cell.slots[0] = { ...old.slots[0], t: 0 };
         if (old.part === plan.part) [cell.hold, cell.open] = [old.hold, old.open];
@@ -323,7 +324,11 @@ export class Factory {
   // What the outside looks like from inside a subsidiary.
   doors(cell, env) {
     const inner = (cell.env ??= {
-      dock: (side, lane, item) => cell.boxes[side].length < CRATE && cell.boxes[side].push(item) > 0,
+      dock: (side, lane, item) => {
+        if (cell.boxes[side].length >= CRATE) return false;
+        cell.via[side] = lane;
+        return cell.boxes[side].push(item) > 0;
+      },
       mail: (side, item) => inner.outside.mail((side + cell.d) % 4, item),
     });
     inner.outside = env;

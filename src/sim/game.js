@@ -149,6 +149,7 @@ export class Game {
     }
     // Something else has the cursor. You have the wheel.
     if (this.driving && STEER[action]) return void this.held.add(action);
+    if (this.mode === "review") return void (this.review.taken === null && this.emit("refused"));
     if (this.mode === "picked" || this.mode === "passed") {
       if (action === "place" && this.settled) this.setMode("won");
       return;

@@ -23,7 +23,7 @@ Checks:
 - [ ] No unlock changes a number the player already knows
 - [ ] At least 95% of winning runs still take 8 to 14 minutes
 
-State: not started, and waiting for the player's go-ahead. Milestones 0 to 3 are done and live. After a few runs on Milestone 3 the player reported that molehills couldn't be dodged and that a belt led back into a subsidiary froze the game; both are fixed, and how the molehills feel now is the next thing to hear. They then asked why subsidiaries connect on three sides whatever is inside; now only the sides its own lines lead out of are open. They're still playing through Milestone 3 and will say when they're done. Bots win 79% of first runs, which is the number the third check compares with. The player hasn't said yet how the last screen, being passed over, or the two reworked last fights feel.
+State: not started, and waiting for the player's go-ahead. Milestones 0 to 3 are done and live. The player has been through the whole of Milestone 3, won several times, and was picked over Tuesday and Gravity; they're really enjoying where the game is. Their reports so far are all dealt with: molehills that couldn't be dodged, a belt back into a subsidiary that froze the game, subsidiaries that were open on three sides, a last screen that looked like their own, and no way to see how crates are opened and packed. They haven't seen the last two changes yet. Bots win 79% of first runs, which is the number the third check compares with.
 
 To protect, from the player:
 
@@ -32,6 +32,7 @@ To protect, from the player:
 - The recursion is the best part, and seeing the second fold coming didn't spoil it: planning for it is the fun. Being picked can be foreseeable too.
 - They rebuild old factories more than new ones, because a machine works harder further in. Never make the inner floors a worse place to work than the top one.
 - Direct Mail paid that off: something deep inside that acts on the outside world.
+- What they settled on after several wins: a Shareholder Chute or Variety Packer right at the inlets so nothing is wasted, the three inlets joined into one belt, long chains of weapons, and subsidiaries chained one after another. Most of the work still goes into the smallest factory.
 - Taking a few tries to win is fine. The sound and the gamepad both work well as they are.
 
 The save is settled: the player agreed to keep it in the browser. It's one versioned JSON entry in `localStorage`, prefixed like the sound setting in `src/view/sound.js`.
@@ -40,6 +41,7 @@ Next step: solve the design problem above on paper, then build the save. `close(
 
 Left over, none of it blocking:
 
+- One belt and one long chain is the player's best layout, which leaves the other sides with little to do. Side is half of "the layout is the weapon", so see in Milestone 6 whether three lines can be worth as much as one.
 - Bots do worse with a copy of their first factory (about 8 points) and better with the Flash Freezer (about 6). A person may place the copy better. Look again once people have played.
 - `game-critic` saw the hill moment dip to 53 frames a second in two of four runs. Nobody has made it happen again since: nine runs, no missed frames.
 - After a fold, long product names still end in "Etc."; the picture says more than the name.

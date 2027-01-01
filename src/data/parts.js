@@ -72,7 +72,7 @@ export const PARTS = {
   mail: { name: "Direct Mail", does: "Copies every second thing that passes and fires the copy straight out of the hull, however deep it is. Copies fly further.", ink: 0xf4ecd9, time: 12, weight: 6, mail: true, patience: 20, from: 2 },
   repair: { name: "Warranty Desk", does: "Repairs your hull with every second thing that passes. More layers repair more. Takes nothing while the hull is full.", ink: 0x2b49d6, time: 24, weight: 5, share: "repair" },
   dividend: { name: "Shareholder Chute", does: "Passes goods along. If the line ahead is blocked, it turns them into growth instead. More layers, more growth.", ink: 0x1c1a1f, time: 24, weight: 6, cut: "dividend", patience: 20 },
-  sub: { name: "Subsidiary", does: "A whole working factory in one tile. Goods come out where its own belts lead out, and go in at any other side.", ink: 0x2b49d6, weight: 0 },
+  sub: { name: "Subsidiary", does: "A working factory in one tile. Opens every crate that comes in and packs what leaves in fours. Its own belts decide which sides are ways out.", ink: 0x2b49d6, weight: 0 },
 };
 
 // `from` is the size class a part is first offered in: some need crates to be any use.

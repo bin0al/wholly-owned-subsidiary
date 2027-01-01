@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { LAYERS, CORES } from "../data/parts.js";
 import { CREATURES } from "../data/creatures.js";
-import { ACQUIRED, FOLD_SCALE, FOLD_TICKS, GRID, HILL, MOLE, NOTICE, REVIEW, SURGE } from "../data/tuning.js";
+import { ACQUIRED, CRATE, FOLD_SCALE, FOLD_TICKS, GRID, HILL, MOLE, NOTICE, REVIEW, SURGE } from "../data/tuning.js";
 import { isEdible, canSwallow, isHidden } from "../sim/creatures.js";
 import { share } from "../sim/river.js";
 import { at } from "../sim/factory.js";
@@ -140,9 +140,12 @@ export class View {
       const ahead = new THREE.Vector3(1, 0, 0).transformDirection(grid);
       const right = new THREE.Vector3(0, 0, 1).transformDirection(grid);
       const cell = new THREE.Vector3().setFromMatrixScale(grid).x;
-      // Grid fills most of the height, and sits left of the paperwork.
-      const distance = (cell * 7.6) / (2 * Math.tan((FOV * Math.PI) / 360));
-      const target = centre.clone().addScaledVector(right, cell * Math.min(1.75, this.camera.aspect)).addScaledVector(ahead, cell * 0.25);
+      // Grid fills most of the height, and sits left of the paperwork. Inside a subsidiary there's more to see round the edge.
+      const inside = game.builder.path.length > 1;
+      const tall = inside ? 8.5 : 7.6;
+      const distance = (cell * tall) / (2 * Math.tan((FOV * Math.PI) / 360));
+      const desk = (25 * Math.max(14, Math.min(22, innerHeight * 0.0195))) / innerWidth; // how much of the width the paperwork takes, as in style.css
+      const target = centre.clone().addScaledVector(right, (cell * tall * this.camera.aspect * desk) / 2).addScaledVector(ahead, cell * (inside ? -0.1 : 0.25));
       eye.copy(target).addScaledVector(ahead, -distance * 0.22);
       eye.y += distance;
       gaze.setFromRotationMatrix(look.lookAt(eye, target, ahead));
@@ -243,6 +246,7 @@ export class View {
     this.aside += ((game.mode === "build" ? 1 : 0) - this.aside) * 0.2;
     this.moveBarrels();
     this.factory.hold(...this.looked);
+    this.watchBoxes();
     if (game.mode === "drive" && game.tick % 7 === 0) this.smoke();
   }
 
@@ -253,8 +257,37 @@ export class View {
 
   // The factory being edited, and where it's drawn.
   get opened() {
-    const { builder } = this.game;
-    return builder.trail.reduce((factory, index) => factory?.cells[index]?.nested, this.shown);
+    return this.floors.at(-1);
+  }
+
+  // And every one it's inside of, outermost first.
+  get floors() {
+    const floors = [this.shown];
+    if (this.game.mode === "build") for (const index of this.game.builder.trail) floors.push(floors.at(-1)?.cells[index]?.nested);
+    return floors;
+  }
+
+  // The tile that holds it, and the factory that's in, once you're inside a subsidiary.
+  get around() {
+    const { floors } = this;
+    const parent = floors.at(-2);
+    const tile = parent?.cells[this.game.builder.trail.at(-1)];
+    return tile?.nested ? { tile, parent } : null;
+  }
+
+  // How long ago each side of it last put something in its box.
+  watchBoxes() {
+    const { tile } = this.around || {};
+    if (!tile) return void (this.boxed = null);
+    // Everything outside goes flat as you come in.
+    this.factory.flat += (0.1 - this.factory.flat) * 0.2;
+    if (this.boxed?.inside !== tile.nested) (this.factory.flat = 1), (this.boxed = { inside: tile.nested, count: tile.boxes.map((box) => box?.length), ages: [99, 99, 99, 99] });
+    const { count, ages } = this.boxed;
+    for (const side of [1, 2, 3]) {
+      const now = tile.boxes[side].length;
+      ages[side] = now > count[side] ? 0 : ages[side] + 1;
+      count[side] = now;
+    }
   }
 
   // The subsidiary under the cursor, and how much bigger it can get without hiding a machine beside it.
@@ -573,10 +606,13 @@ export class View {
     this.drawVehicle(this.hullPose(), game.mouth / game.half, 1);
     // Inside a subsidiary, the parent's crates would only be in the way.
     this.factory.quiet = game.mode === "build" ? game.builder.path.length - 1 : 0;
+    const { around } = this;
+    this.factory.trail = new Set(this.floors.slice(1));
     this.factory.drawFactory(this.shown, this.gridPose());
     this.factory.quiet = 0;
+    if (around && this.boxed) this.factory.drawBays(around.tile, around.parent, this.editPose(), (game.modeTicks % CRATE) / CRATE, this.boxed.ages);
     this.drawBarrels(this.shown, this.gridPose(), 1 / CELL, (0.72 - TRAY) / CELL, 1);
-    if (game.mode === "build" && game.builder.path.length > 1 && this.opened) this.drawBarrels(this.opened, this.editPose(), 2.8, 0.5, 0.6);
+    if (game.mode === "build" && game.builder.path.length > 1 && this.opened) this.drawBarrels(this.opened, this.editPose(), 2.5, 0.3, 0.6);
   }
 
   drawSamples() {

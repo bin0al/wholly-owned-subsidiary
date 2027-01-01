@@ -218,6 +218,10 @@ export class Sound {
         this.beep(104, 0.22, { type: "triangle", gain: 0.3, to: 62 });
         this.noise(0.12, { pitch: 180, gain: 0.35, type: "lowpass" });
         break;
+      case "refused":
+        // A button that isn't wired to anything.
+        if (this.ready("refused", 0.2)) this.noise(0.05, { pitch: 900, q: 3, gain: 0.35 }), this.beep(196, 0.16, { type: "triangle", gain: 0.16, to: 147 });
+        break;
       case "taken":
         this.noise(0.4, { pitch: 150, q: 2, gain: 0.8 });
         this.beep(80, 0.5, { type: "triangle", gain: 0.35, to: 40 });

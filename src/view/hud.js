@@ -1,5 +1,5 @@
 // The paperwork: every bit of text on screen. Rewritten only when it changes.
-import { GROUND, HULL, LEVELS, FOLD_TICKS, MEND, PAYOUT } from "../data/tuning.js";
+import { GROUND, HULL, LEVELS, FOLD_TICKS, MEND, PAYOUT, REVIEW } from "../data/tuning.js";
 import { PARTS } from "../data/parts.js";
 import { describe, raw } from "../sim/product.js";
 import { isEdible } from "../sim/creatures.js";
@@ -61,6 +61,15 @@ export class Hud {
       const card = moved && event.target.closest("[data-card]");
       if (card && game.mode === "pick") game.menu = Number(card.dataset.card);
     });
+    // Clicking a card that isn't yours to take gets an answer. Anywhere else it's the wheel.
+    addEventListener("pointerdown", ({ clientX, clientY }) => {
+      if (game.mode !== "review") return;
+      const over = [...this.screen.querySelectorAll(".offer:not(.mine)")].some((offer) => {
+        const { left, right, top, bottom } = offer.getBoundingClientRect();
+        return clientX > left && clientX < right && clientY > top && clientY < bottom;
+      });
+      if (over) game.press("place");
+    });
   }
 
   setDevice(device) {
@@ -100,8 +109,10 @@ export class Hud {
     this.demonstrate();
     if (this.claim && --this.claim.t <= 0) this.claim = null;
     if (this.kept > 0) this.kept--;
+    if (this.refused > 0) this.refused--;
     for (const { type, by, amount } of events) {
       if (type === "keep") this.keep();
+      if (type === "refused") this.refused = 170;
       if (type !== "hurt") continue;
       const same = this.claim?.by === by;
       this.claim = { by, amount: amount + (same ? this.claim.amount : 0), t: 100 };
@@ -246,6 +257,7 @@ export class Hud {
       <section class="${rows.length > 5 ? "many" : ""}" style="--deep:${Math.ceil(rows.length / 2) + 1}"><h4>Parts</h4>${rows.join("")}</section>
       <section class="about"><h4>${PARTS[about].name}</h4><p>${about === "sub" && !builder.fits(builder.hand) ? "A company may not own itself. Legal has checked." : PARTS[about].does}</p>${under?.part === "sub" ? `<p>${this.key("place")} looks inside.</p>` : ""}</section>
       <section><h4 class="two"><span>${top ? "Fired from the hull" : "Leaves this factory"}</span><span>At most</span></h4>${out.join("")}${desks.map((line) => `<p class="desks">${line}</p>`).join("")}</section>
+      ${top ? "" : `<div class="spare"><i></i><section class="crates"><h4>Crates</h4><p>Opened on the way in. Any layer around one goes around each thing in it. On the way out, every four things from one side are packed in a new one.</p></section></div>`}
       ${top ? `<div class="spare"><i></i><section class="made"><h4>Ingredients</h4>${[["F", "Fibre", "Grass, shrubs, trees"], ["P", "Protein", "Animals"], ["S", "Sugar", "Flowers, wasps, weather"]].map(([kind, name, from]) => `<p>${productIcon(raw(kind))}<b>${name}</b><span>${from}</span></p>`).join("")}</section></div>` : ""}
       <footer>
         <p>${this.key("place")} place or drag</p><p>${this.key("remove")} lift out</p><p>${this.key("rotate")} turn</p><p>${this.key("cycle")} change part</p>${top && game.returnable ? `<p class="again">${this.key("back")} back to the offers</p>` : ""}
@@ -274,8 +286,8 @@ export class Hud {
       const mine = i === review.you;
       const { name, does } = mine ? { name: game.defs[game.topId].name, does: "" } : RIVALS[card];
       return `<div class="offer ${mine ? "mine" : ""}">
-        <div class="top">${mine ? partIcon("sub") : rivalIcon(card)}<h3>${name}</h3><p>${does}</p></div>
-        <div class="pane">${mine ? `<div class="glass"><span class="yours">${this.key("move")} Keep working<i></i></span></div>` : `<canvas class="glass" data-rival="${card}"></canvas>`}</div>
+        <div class="top">${mine ? `${partIcon("sub")}<b class="self">You</b>` : rivalIcon(card)}<h3>${name}</h3><p>${does}</p></div>
+        <div class="pane">${mine ? `<div class="glass"><span class="yours">${this.key("move")} Look busy<i></i></span></div>` : `<canvas class="glass" data-rival="${card}"></canvas>`}</div>
         <div class="interest"><b>Interest</b><i><u></u></i><b></b></div></div>`;
     });
     const blades = Array.from({ length: 13 }, (_, i) => {
@@ -285,9 +297,21 @@ export class Hud {
     });
     return `<div class="review">
       <div class="yard"><svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice"><defs><pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><circle cx="13" cy="13" r="8.5" fill="#0f2c22"/></pattern></defs>${blades.join("")}</svg></div>
-      <div class="head"><h1>Level 2</h1><p class="news"><b>Regions</b> have been reclassified as produce.</p></div>
+      <div class="head"><p class="whose">Something larger than you has reached</p><h1>Level 2</h1><p class="news"><b>Regions</b> have been reclassified as produce. <b>You</b> are one of its three offers.</p></div>
       <div class="cards">${cards.join("")}</div>
-      <p class="keys"><kbd class="odd"><i></i></kbd> Take it</p></div>`;
+      <p class="keys"><kbd class="odd"><i></i></kbd><span></span></p></div>`;
+  }
+
+  // What whoever has the cursor is up to, so nobody takes it for their own.
+  musing() {
+    const { review } = this.game;
+    const { you, menu, cards, interest, read, look } = review;
+    if (this.refused > 0) return `This isn't your cursor. You are the card ${["on the left", "in the middle", "on the right"][you]}.`;
+    const it = menu === you ? "you" : RIVALS[cards[menu]].name.replace(/^(The|A) /, (word) => word.toLowerCase());
+    const busy = menu === you ? " Look busy." : "";
+    if (interest[menu] > 0.85) return `It has nearly decided on ${it}.${busy}`;
+    if (look === menu) return `It is having another look at ${it}.${busy}`;
+    return `It is ${read <= 3 ? "reading about" : "considering"} ${it}.${busy}`;
   }
 
   // Where everything on that screen is right now. The window on your card is a hole, and the game shows through it.
@@ -309,15 +333,16 @@ export class Hud {
     };
     const fall = (from, to) => Math.max(0, Math.min(1, (after - from) / (to - from))) ** 2;
     const picked = taken === you;
+    const begun = age >= REVIEW.open * 60;
     offers.forEach((offer, i) => {
-      const on = i === menu;
+      const on = begun && i === menu;
       offer.classList.toggle("on", on);
       let [x, y, size] = [0, 0, 1];
       if (i === you) {
         const land = ease(44, 56);
         size = 1 + (1 - land) * 0.12;
         offer.style.visibility = age < 44 || (picked && after > 26) ? "hidden" : "visible";
-      } else x = (1 - ease(52 + i * 7, 84 + i * 7)) * (i < you ? -130 : 130);
+      } else x = (1 - ease(116 + i * 7, 150 + i * 7)) * (i < you ? -130 : 130);
       if (taken !== null && i !== taken) y = fall(picked ? 6 : 24, picked ? 44 : 66) * 130;
       if (taken === i) size = 1 + ease(0, 12, after) * 0.04;
       if (taken === i && !picked) y = -fall(62, 88) * 150;
@@ -327,8 +352,13 @@ export class Hud {
       const count = offer.querySelector(".interest b:last-child");
       if (count.textContent !== `${share}%`) count.textContent = `${share}%`;
     });
-    const words = ease(66, 84) * (taken === null ? 1 : 1 - ease(4, 20, after));
-    for (const part of [".head", ".keys"]) screen.querySelector(part).style.opacity = words;
+    const gone = taken === null ? 1 : 1 - ease(4, 20, after);
+    screen.querySelector(".head").style.opacity = ease(50, 68) * gone;
+    const keys = screen.querySelector(".keys");
+    keys.style.opacity = (begun || this.refused > 0 ? 1 : 0) * gone;
+    keys.classList.toggle("refused", this.refused > 0);
+    keys.style.transform = `translateX(${this.refused > 150 ? Math.sin(this.refused * 1.3) * (this.refused - 150) * 0.03 : 0}rem)`;
+    if (taken === null) this.write(keys.lastChild, this.musing());
     for (const canvas of screen.querySelectorAll("canvas")) paintRival(canvas, canvas.dataset.rival, review.seconds);
     screen.querySelector("svg").style.transform = `scale(1.04) skewX(${Math.sin(age / 190) * 1.1}deg)`;
 

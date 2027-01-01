@@ -90,6 +90,7 @@ export const SCORES = { heal: 1.5, dividend: 0.75, wrap: 1.5, crate: 1.1 };
 export const NOTICE = 270;
 export const PASSED = 150;
 export const ACQUIRED = { still: 210, out: 660 };
-// How something else chooses a card. Seconds, except `after` in ticks. `memory` is how
+// How something else chooses a card. Seconds, except `after` in ticks. You're dealt first and on your own, and it only
+// starts looking after `open`. `memory` is how
 // long what you turned out goes on counting. `full` is how long it looks at a card before taking it, when that card is at par.
-export const REVIEW = { open: 1.9, read: 1.8, think: 0.3, step: 0.22, doubt: 1.4, sure: 0.68, sway: 1.15, full: 9, slowest: 0.5, fastest: 1.5, memory: 3.5, after: 90 };
+export const REVIEW = { open: 3, read: 1.8, think: 0.3, step: 0.22, doubt: 1.4, sure: 0.68, sway: 1.15, full: 9, slowest: 0.5, fastest: 1.5, memory: 3.5, after: 90 };

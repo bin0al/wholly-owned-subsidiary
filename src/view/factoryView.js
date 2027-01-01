@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { CORES, LAYERS, PARTS, KINDS } from "../data/parts.js";
 import { GRID } from "../data/tuning.js";
 import { opposite, exits } from "../sim/factory.js";
-import { peel } from "../sim/product.js";
+import { peel, unpack } from "../sim/product.js";
 import { INK, Swarm, within } from "./ink.js";
 import { parts } from "./models.js";
 
@@ -22,6 +22,12 @@ export function along(from, to, t) {
   return { x: fx + tx - tx * cos - fx * sin, z: fz + tz - tz * cos - fz * sin, a: Math.atan2(tz * sin - fz * cos, tx * sin - fx * cos) };
 }
 
+const clamp = (t) => Math.max(0, Math.min(1, t));
+const smooth = (t) => clamp(t) ** 2 * (3 - 2 * clamp(t));
+const mix = (from, to, t) => from + (to - from) * t;
+const BAY = 3.55; // from the middle of a factory to where its crates are opened and packed, in cells
+const BOX = 0.95;
+
 const pool = Array.from({ length: 12 }, () => new THREE.Matrix4());
 
 export class FactoryView {
@@ -34,6 +40,8 @@ export class FactoryView {
     }
     this.pixels = 1e4; // how many one unit of world covers on screen
     this.quiet = 0; // how many of the outermost factories are drawn without their goods
+    this.trail = new Set(); // the subsidiaries you're inside of, seen without their fronts
+    this.flat = 1; // how tall everything beside them stands: next to nothing, so it can't get in the way
     this.held = new Map(); // subsidiaries being looked at, and how much bigger each is for it
   }
 
@@ -46,6 +54,7 @@ export class FactoryView {
     if (dots < 0.7) return;
     const here = pool[depth * 2];
     const middle = (GRID - 1) / 2;
+    const low = depth < this.quiet ? this.flat : 1;
     for (const cell of factory.cells) {
       if (!cell) continue;
       const x = middle - cell.y;
@@ -60,14 +69,16 @@ export class FactoryView {
         const held = this.held.get(cell.nested) || 0;
         const size = 1 + held;
         const hop = held * 0.55 + (depth < this.quiet ? 0 : Math.sin((cell.worked / 10) * Math.PI) * 0.1); // not while you're standing in it
-        swarms.sub.add(within(matrix, x, hop, z, a, size, size, size, here));
-        for (const d of cell.outs) swarms.gate.add(within(matrix, x, hop, z, d * QUARTER, size, size, size, here));
+        const inside = this.trail.has(cell.nested);
+        const tall = inside ? 1 : low;
+        swarms[inside ? "shell" : "sub"].add(within(matrix, x, hop, z, a, size, size * tall, size, here));
+        for (const d of cell.outs) swarms[inside ? "gap" : "gate"].add(within(matrix, x, hop, z, d * QUARTER, size, size * tall, size, here));
         const inner = pool[depth * 2 + 1];
-        within(matrix, x, 0.105 * size + hop, z, a, (0.84 * size) / GRID, (0.84 * size) / GRID, (0.84 * size) / GRID, inner);
+        within(matrix, x, 0.105 * size * tall + hop, z, a, (0.84 * size) / GRID, (0.84 * size * tall) / GRID, (0.84 * size) / GRID, inner);
         if (depth < 3) this.drawFactory(cell.nested, inner.clone(), depth + 1);
       } else {
         const stamp = cell.worked > 0 ? 1 - Math.sin((cell.worked / 10) * Math.PI) * 0.22 : 1;
-        swarms[part].add(within(matrix, x, 0, z, part === "bridge" ? 0 : a, 1, stamp, 1, here));
+        swarms[part].add(within(matrix, x, 0, z, part === "bridge" ? 0 : a, 1, stamp * low, 1, here));
       }
       if (goods) this.drawItems(cell, matrix, x, z, depth);
     }
@@ -77,6 +88,75 @@ export class FactoryView {
       const { queue } = factory.chutes[kind];
       if (goods && depth < this.quiet + 2) queue.forEach((product, i) => this.drawProduct(product, matrix, middle + 0.76, 0.2 + i * 0.16, lane, 0, 0.42, depth + 1));
     });
+  }
+
+  // What happens at the walls of the factory you're standing in. A crate is opened at the front and what was in it goes
+  // to the chutes, in whatever was around the crate. What leaves by one side goes into a box there, and four make a crate.
+  // `tile` is what holds it in `parent`. `part` is how far the slower floor outside is through its tick. `ages` says how
+  // long ago each side's box last got something.
+  drawBays(tile, parent, matrix, part, ages) {
+    const { swarms } = this;
+    const here = pool[9];
+    const pad = (side) => swarms.bay.add(within(matrix, Math.cos(side * QUARTER) * BAY, 0, Math.sin(side * QUARTER) * BAY, 0, 1, 1, 1, here));
+    const inward = (d) => (d - tile.d + 4) % 4;
+    const corner = (i, count) => {
+      const angle = (i / count) * Math.PI * 2 + Math.PI / 4;
+      const out = BOX * (count === 4 ? 0.31 : count === 1 ? 0 : 0.26);
+      return [Math.cos(angle) * out, BOX * 0.27, Math.sin(angle) * out];
+    };
+    pad(0);
+    if (tile.inbox) {
+      const t = (tile.wait + part) / PARTS.belt.time;
+      const from = tile.last < 0 ? 0 : inward(tile.last);
+      const come = smooth(t / 0.45);
+      const open = smooth((t - 0.58) / 0.42);
+      const angle = (from === 3 ? -1 : from) * QUARTER * (1 - come);
+      const far = BAY + (1 - come) * 1.6;
+      const [x, z] = [Math.cos(angle) * far, Math.sin(angle) * far];
+      const contents = unpack(tile.inbox);
+      if (!open || !contents) this.drawProduct(tile.inbox, matrix, mix(x, 2.76, contents ? 0 : open), 0, mix(z, CORES[tile.inbox.kind].chute - 2, contents ? 0 : open), 0, contents ? BOX : 0.42, 0);
+      else {
+        const flat = BOX * (1 - open);
+        if (flat > 0.05) swarms.carton.add(within(matrix, x, 0, z, 0, flat, flat, flat, here));
+        contents.forEach((item, i) => {
+          const [dx, dy, dz] = corner(i, contents.length);
+          const lift = Math.sin(open * Math.PI) * 0.5;
+          this.drawProduct(item, matrix, mix(x + dx, 2.76, open), mix(dy, 0.2, open) + lift, mix(z + dz, CORES[item.kind].chute - 2, open), 0, mix(BOX * 0.42, 0.42, open), 1);
+        });
+      }
+    }
+    for (const side of [1, 2, 3]) {
+      const [box, ready] = [tile.boxes[side], tile.ready[side]];
+      if (!tile.nested.openings.includes(side) && !box.length && !ready) continue;
+      pad(side);
+      const pack = (items, x, z) => {
+        swarms.carton.add(within(matrix, x, 0, z, 0, BOX, BOX, BOX, here));
+        items.forEach((item, i) => {
+          let [dx, y, dz] = corner(i, 4);
+          [dx, dz] = [x + dx, z + dz];
+          if (i === items.length - 1 && ages[side] < 12) {
+            // Out of the barrel it left by, and into the box.
+            const across = tile.via[side] - 2;
+            const t = smooth((ages[side] + 1) / 12);
+            const [bx, bz] = side === 2 ? [-2.8, across] : [-across, side === 1 ? 2.8 : -2.8];
+            [dx, dz] = [mix(bx, dx, t), mix(bz, dz, t)];
+            y = mix(0.45, y, t) + Math.sin(t * Math.PI) * 0.35;
+          }
+          this.drawProduct(item, matrix, dx, y, dz, 0, BOX * 0.42, 1);
+        });
+      };
+      const gone = ready ? clamp(1 - (tile.pace[side] - part) / PARTS.belt.time) : 1;
+      if (ready) {
+        // Straight out, or round to whichever side the lines outside take it from.
+        const way = parent.outlet(tile, side);
+        const to = way === undefined ? side : inward(way);
+        const turn = ((to - side + 6) % 4) - 2;
+        const angle = (side + turn * smooth((gone - 0.25) / 0.4)) * QUARTER;
+        const far = BAY + smooth((gone - (turn ? 0.6 : 0.25)) / (turn ? 0.4 : 0.75)) * (way === undefined ? 1.1 : 2.4);
+        pack(ready.items, Math.cos(angle) * far, Math.sin(angle) * far);
+      }
+      if (gone > 0.5 || box.length) pack(box, Math.cos(side * QUARTER) * BAY, Math.sin(side * QUARTER) * BAY);
+    }
   }
 
   // A belt takes the shape of what feeds it: straight, round a corner, or several lines joining.

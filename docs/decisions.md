@@ -2,6 +2,17 @@
 
 Newest first. Log choices that shape the game or would be awkward to undo, not every small one. When a decision is replaced, leave the old entry and link the new one.
 
+## 2027-01-01: The last screen says whose it is, and crates are opened where you can see it
+
+- The player won several times, but the first time took the last screen for their own: three cards, one highlighted, and a prompt to take it. It was a perfect copy of their own screen, which was the point, and nothing said otherwise.
+- Now the heading says that something larger has reached level 2 and that you're one of its offers. You land first, alone, on a card marked "You", and its cursor only turns up once the others are dealt. The prompt at the bottom says what it's looking at instead of "Take it". Pressing a button or clicking another card gets an answer, "This isn't your cursor", and says which card is you. It's about a second longer.
+- Rejected: making it look less like a level-up screen. That it's yours, one size up, is the reversal.
+- The player also couldn't tell what happens to goods when they enter a subsidiary, and built around not knowing. A crate disappeared at the wall, and its white front edge covered the three chutes.
+- From inside, the walls are low and the front is off. A crate is opened in a bay at the front and its contents go to the chutes, in whatever was around the crate. At each way out a box fills up, and ships when four things are in it. It's all the real state of the tile (`inbox`, `boxes`, `ready`), so it can't drift from the rules. Nothing about the rules changed.
+- Everything outside the factory you're in lies flat. At full height a machine next door is three cells tall from in there, and its arrow covered a chute.
+
+To undo: `review` and `musing` in `src/view/hud.js`, and `drawBays` and `flat` in `src/view/factoryView.js`.
+
 ## 2027-01-01: A subsidiary's sides follow the belts inside it
 
 - Goods leave a subsidiary only by the sides its own lines lead out of, counting just the lines that something can reach. At every other side it takes goods in, and lines that join there take turns, as at any other machine. So one with a single way out works like every other machine: it can stand against the edge of the hull, and belts can run past it.

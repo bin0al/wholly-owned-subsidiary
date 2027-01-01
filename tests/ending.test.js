@@ -274,3 +274,20 @@ test("a click turns the page", () => {
     assert.equal(game.mode, "won");
   }
 });
+
+test("a press on the last screen gets an answer, and steering doesn't", () => {
+  const { game, tick, events } = setUp(5, "review");
+  const refused = () => events.splice(0).filter(({ type }) => type === "refused").length;
+  tick();
+  events.length = 0;
+  for (const action of ["place", "back", "factory"]) {
+    game.press(action), game.release(action), tick();
+    assert.equal(refused(), 1, action);
+  }
+  for (const action of ["left", "right", "up", "down"]) game.press(action), tick(), game.release(action), tick();
+  assert.equal(refused(), 0, "that's the wheel");
+  while (game.mode === "review" && game.review.taken === null) tick();
+  events.length = 0;
+  game.press("place"), tick();
+  assert.equal(refused(), 0, "it has chosen by now");
+});
