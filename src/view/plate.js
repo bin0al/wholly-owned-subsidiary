@@ -237,6 +237,7 @@ function paintMachine(g, each, cell, line, depth) {
     g.fillRect(-cell * 0.3, -size / 2, cell * 0.6, cell * 0.09);
     g.strokeRect(-cell * 0.3, -size / 2, cell * 0.6, cell * 0.09);
     g.restore();
+    if (cell >= 9) for (const d of each.outs) paintArrow(g, cx, cy, d, cell, line);
     return;
   }
   const stamp = each.worked > 0 ? 1 - Math.sin((each.worked / 10) * Math.PI) * 0.1 : 1;
@@ -247,10 +248,13 @@ function paintMachine(g, each, cell, line, depth) {
   }
   // Pictures stay upright, and an arrow on the edge says which way the machine works.
   paintPart(g, each.part, cx, cy, cell * 0.84 * stamp, each.part === "split" ? (each.d - 1) * QUARTER : 0);
-  if (each.part === "bridge" || each.part === "split") return;
+  if (each.part !== "bridge" && each.part !== "split") paintArrow(g, cx, cy, each.d, cell, line);
+}
+
+function paintArrow(g, cx, cy, d, cell, line) {
   g.save();
   g.translate(cx, cy);
-  g.rotate((each.d - 1) * QUARTER);
+  g.rotate((d - 1) * QUARTER);
   g.beginPath();
   g.moveTo(cell * 0.53, 0);
   g.lineTo(cell * 0.35, -cell * 0.15);

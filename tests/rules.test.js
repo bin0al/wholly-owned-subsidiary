@@ -522,6 +522,101 @@ test("a copy dropped on any line keeps that line firing", () => {
   assert.ok(tried.silent <= tried.places * 0.05, JSON.stringify(tried));
 });
 
+// One factory inside another: `inside` is what the inner one has for lines, `outside` what's round its tile.
+const nest = (inside, outside) => {
+  const defs = { 1: createDef("1", "One", 1), 2: createDef("2", "Two", 2) };
+  line(defs[1], ...inside);
+  line(defs[2], ...outside);
+  return defs;
+};
+const RIGHT = [[2, 0, 2], [2, 1, 2], [2, 2, 1], [3, 2, 1], [4, 2, 1]]; // everything leaves by the right
+const BOTH = [[0, 0, 2], [0, 1, 3], [2, 0, 1], [3, 0, 1], [4, 0, 1]]; // one line left, one right
+
+test("a subsidiary only sends things out of the sides its own lines lead out of", () => {
+  // Against the left edge, with a line leading away on the right.
+  const defs = nest(RIGHT, [[2, 0, 3], [1, 0, 3], [0, 0, 2], [0, 1, 0, "sub", "1"], [1, 1, 1], [2, 1, 1], [3, 1, 1], [4, 1, 1]]);
+  const sides = () => survey(defs, "2").fired.map((side) => side?.length || 0);
+  assert.deepEqual(sides(), [0, 1, 0, 0]);
+  // Lines that go past its closed sides are none of its business, and aren't drawn as if they were.
+  line(defs[2], [0, 2, 1], [1, 2, 2], [1, 3, 2], [1, 4, 2]);
+  const factory = new Factory(defs, "2");
+  assert.deepEqual(factory.cells[at(0, 1)].outs, [1]);
+  assert.deepEqual(factory.cells[at(0, 2)].feeds, []);
+  assert.deepEqual(sides(), [0, 1, 0, 0]);
+  // A belt inside that nothing ever reaches doesn't open a side.
+  line(defs[1], [0, 4, 3]);
+  assert.deepEqual(new Factory(defs, "2").cells[at(0, 1)].outs, [1]);
+});
+
+test("a subsidiary takes things in at any side it sends nothing out of, and takes turns", () => {
+  const defs = nest(RIGHT, [[2, 0, 2], [2, 1, 2], [2, 2, 0, "sub", "1"], [3, 2, 1], [4, 2, 1], [0, 0, 2], [0, 1, 2], [0, 2, 1], [1, 2, 1]]);
+  const factory = new Factory(defs, "2");
+  const tile = factory.cells[at(2, 2)];
+  assert.deepEqual(tile.feeds, [0, 3]);
+  const came = { 0: 0, 3: 0 };
+  const env = { dock: () => true, mail: () => true, sink: () => true, spill() {} };
+  const accept = factory.accept.bind(factory);
+  factory.accept = (cell, from, item) => {
+    const taken = accept(cell, from, item);
+    if (taken && cell === tile) came[from]++;
+    return taken;
+  };
+  for (let i = 0; i < 60 * 60; i++) {
+    for (const kind of ["F", "P"]) if (factory.chutes[kind].queue.length < 4) factory.feed(crate(Array(4).fill(raw(kind))), env);
+    factory.tick(env);
+  }
+  assert.ok(came[0] > 50 && Math.abs(came[0] - came[3]) <= 4, JSON.stringify(came));
+});
+
+test("rebuilding a factory inside changes what its tile is connected to, while it runs", () => {
+  const defs = nest(BOTH, [[2, 0, 2], [2, 1, 2], [2, 2, 0, "sub", "1"], [3, 2, 1], [4, 2, 1], [1, 2, 3], [0, 2, 3]]);
+  const factory = new Factory(defs, "2");
+  const env = { dock: () => true, mail: () => true, sink: () => true, spill() {} };
+  const tile = () => factory.cells[at(2, 2)];
+  assert.deepEqual(tile().outs, [1, 3]);
+  assert.deepEqual(factory.cells[at(1, 2)].feeds, [1]);
+  const builder = new Builder(defs, "2", {});
+  builder.setCursor(2, 2);
+  builder.enter();
+  builder.setCursor(0, 1);
+  builder.remove();
+  for (let i = 0; i < 3; i++) factory.tick(env);
+  assert.deepEqual(tile().outs, [1]);
+  assert.deepEqual(factory.cells[at(1, 2)].feeds, []);
+  builder.leave();
+  assert.deepEqual(builder.running().outs, [1], "and the editor knows as soon as you're back out");
+});
+
+test("a subsidiary with no way out keeps one: a line that starts beside it, or the edge, but never a line going past", () => {
+  const top = [[2, 0, 2], [2, 1, 2], [2, 2, 0, "sub", "1"]];
+  const outs = (...outside) => new Factory(nest(RIGHT, [...top, ...outside]), "2").cells[at(2, 2)].outs;
+  assert.deepEqual(outs([2, 3, 2], [2, 4, 2]), [1, 2], "a line that starts below it");
+  assert.deepEqual(outs([0, 0, 2], [0, 1, 2], [0, 2, 2], [0, 3, 1], [1, 3, 1], [2, 3, 1]), [1], "a line going past");
+  assert.deepEqual(outs([2, 3, 2], [2, 4, 2], [3, 2, 1], [4, 2, 1]), [1], "its own side leads somewhere, so that's the only one");
+  const edge = nest(RIGHT, [[2, 0, 2], [2, 1, 2], [2, 2, 2], [2, 3, 2], [2, 4, 0, "sub", "1"]]);
+  assert.deepEqual(new Factory(edge, "2").cells[at(2, 4)].outs, [1, 2], "the end of a line that went over the edge");
+});
+
+test("dragging a line on out of a subsidiary with one way out turns it, like any machine", () => {
+  const defs = nest(RIGHT, [[2, 0, 2], [2, 1, 2], [2, 2, 0, "sub", "1"]]);
+  const drag = () => {
+    const builder = new Builder(defs, "2", {});
+    builder.setCursor(2, 1);
+    builder.press();
+    builder.setCursor(2, 4);
+    builder.release();
+    return new Factory(defs, "2").cells[at(2, 2)];
+  };
+  const turned = drag();
+  assert.deepEqual([turned.outs, turned.feeds], [[2], [0]]);
+  // With two, turning it would move the other line as well.
+  line(defs[1], ...BOTH);
+  defs[1].version++;
+  const before = defs[2].cells[at(2, 2)].d;
+  drag();
+  assert.equal(defs[2].cells[at(2, 2)].d, before);
+});
+
 test("driving straight at the weather still gets it shot down", () => {
   let won = 0;
   let silent = 0;

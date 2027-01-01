@@ -2,7 +2,7 @@
 // gamepad and bots all go through the same few commands.
 import { PARTS, FREE_PARTS } from "../data/parts.js";
 import { GRID } from "../data/tuning.js";
-import { at, DX, DY, opposite, exits, takesFrom, survey } from "./factory.js";
+import { at, DX, DY, opposite, exits, takesFrom, openingsOf, survey } from "./factory.js";
 
 export class Builder {
   constructor(defs, topId, pool) {
@@ -83,21 +83,47 @@ export class Builder {
     }
   }
 
+  // The cell as it runs, which knows what it's connected to.
+  running(x = this.x, y = this.y) {
+    const index = at(x, y);
+    return index < 0 ? null : this.report.factory.cells[index];
+  }
+
   // Dragging points the cell we're leaving toward the one we're entering.
+  // A subsidiary with one way out turns like any machine. With more, turning it would upset the others.
   lay(d) {
     const cell = this.cell;
     if (!cell) this.put("belt", d);
-    else if (!exits(cell).includes(d)) {
-      cell.d = d;
-      this.touch();
+    else if (!exits(this.running()).includes(d)) {
+      const { doors } = this.running();
+      if (!doors || doors.length === 1) {
+        cell.d = doors ? (cell.d + d - doors[0] + 4) % 4 : d;
+        this.touch();
+      }
     }
     this.drag.moved = true;
   }
 
-  // What a part would become here: turned along the line, or, for a factory, to face what feeds it.
+  // A factory faces what feeds it, unless another way round keeps more of the lines here running.
+  facing(sub) {
+    const doors = openingsOf(this.defs, sub);
+    const fed = [0, 1, 2, 3].filter((side) => {
+      const from = this.running(this.x + DX[side], this.y + DY[side]);
+      return from && exits(from).includes(opposite(side));
+    });
+    const on = this.cell && this.cell.part !== "bridge" && this.cell.part !== "sub" ? this.cell.d : -1;
+    const cost = (d) => {
+      const open = doors.map((side) => (side + d) % 4);
+      return fed.filter((side) => open.includes(side)).length * 2 + (open.includes(on) ? 0 : 1);
+    };
+    const front = opposite(this.guess());
+    return [0, 2, 1, 3].map((turn) => (front + turn) % 4).reduce((best, d) => (cost(d) < cost(best) ? d : best));
+  }
+
+  // What a part would become here: turned along the line.
   shaped(hand) {
     const [part, sub] = hand.split(":");
-    if (sub) return { part, d: opposite(this.guess()), sub };
+    if (sub) return { part, d: this.facing(sub), sub };
     const { cell } = this;
     return { part, d: cell && cell.part !== "bridge" && cell.part !== "sub" ? cell.d : this.guess() };
   }
@@ -175,11 +201,15 @@ export class Builder {
   // Lifting a machine out leaves belt behind, so the line it stood on still runs.
   remove() {
     const cell = this.cell;
+    const { factory } = this.report;
+    const was = this.running();
     const part = this.take();
     if (!part) return;
     if (!FREE_PARTS.includes(part)) {
       this.hand = part;
-      this.def.cells[at(this.x, this.y)] = { part: "belt", d: cell.part === "sub" ? opposite(cell.d) : cell.d };
+      const back = opposite(cell.d);
+      const on = cell.part === "sub" ? [back, ...was.outs].find((d) => was.outs.includes(d) && factory.leads(was, d)) ?? back : cell.d;
+      this.def.cells[at(this.x, this.y)] = { part: "belt", d: on };
     }
     this.touch();
   }
@@ -213,13 +243,11 @@ export class Builder {
   // The way a new part should face: along whatever already feeds this cell.
   guess() {
     for (const d of [2, 1, 3, 0]) {
-      const index = at(this.x - DX[d], this.y - DY[d]);
-      const feeder = index >= 0 && this.def.cells[index];
+      const feeder = this.running(this.x - DX[d], this.y - DY[d]);
       if (feeder && exits(feeder).includes(d)) return d;
     }
     for (const d of [2, 1, 3, 0]) {
-      const index = at(this.x + DX[d], this.y + DY[d]);
-      const next = index >= 0 && this.def.cells[index];
+      const next = this.running(this.x + DX[d], this.y + DY[d]);
       if (next && takesFrom(next, opposite(d))) return d;
     }
     return 2;

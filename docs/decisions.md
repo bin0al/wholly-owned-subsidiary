@@ -2,6 +2,17 @@
 
 Newest first. Log choices that shape the game or would be awkward to undo, not every small one. When a decision is replaced, leave the old entry and link the new one.
 
+## 2027-01-01: A subsidiary's sides follow the belts inside it
+
+- Goods leave a subsidiary only by the sides its own lines lead out of, counting just the lines that something can reach. At every other side it takes goods in, and lines that join there take turns, as at any other machine. So one with a single way out works like every other machine: it can stand against the edge of the hull, and belts can run past it.
+- The player expected this. It was half true before: crates did leave where the inner belts led, but when such a side led nowhere they went to any other that took them, including over the edge or onto a passing belt. And all three sides counted as connected for how belts were drawn and which way parts faced.
+- That way round was there for a reason: most factories send things out left and right, and dropping a copy of one onto a line used to cut the line. So when none of its own sides leads anywhere it still gets one more way out: a line that starts beside it, or else the edge. Never a line going past. In 288 drops onto real layouts, exactly as much firepower is left as before, and none goes silent.
+- A paper arrow marks each side that's open, the same one every machine has.
+- Dragging a line on out of a subsidiary with one way out turns it, like any machine. With more it stays put, because turning it would move the others too.
+- Balance didn't move: 156 of 200 bot runs win, against 158 before, all in 8 to 14 minutes.
+
+To undo: `ways`, `findOpenings` and `takesFrom` in `src/sim/factory.js`. For the old rule, have `ways` return all three sides and `takesFrom` only the front.
+
 ## 2027-01-01: Molehills can be dodged, and goods have a biggest size
 
 - The player couldn't avoid molehills, and was right. Of three drivers on factories from real runs, one that never looked was caught by 41% of them, and one that reacted a third of a second late by 39%. The warning was 0.85 seconds and aimed a little ahead, so braking put you right on top of it.
@@ -104,7 +115,7 @@ To undo: each stands alone.
 - Guns can reach the weather wherever any part of it is to their side, so driving straight at it still brings it down. Before, that was what the screen told you to do, and it silenced the factory and lost the run.
 - A new part is offered over the belt where one press costs the least of what you fire, and lifting a machine out leaves belt behind. Before, one press could silence every gun, with no easy way back.
 - The last storm circles within range, has to be shot down before each of five bites, and rains itself out slowly if you can't. It used to be one bite, either at once or after a long search, with the factory silent.
-- A subsidiary turns to face whatever feeds it, and sends crates round to a side with a belt when one of its own sides leads nowhere. Before, dropping a franchise on a line usually silenced it.
+- A subsidiary turns to face whatever feeds it, and sends crates round to a side with a belt when one of its own sides leads nowhere. Before, dropping a franchise on a line usually silenced it. (Narrowed on 2027-01-01: "A subsidiary's sides follow the belts inside it".)
 - A factory only fits inside a bigger size class. Inside itself it never ends.
 - A company is named after the most valuable thing it makes when it's folded, not the thing it has fired most.
 - Waste tumbles over the side where you can see it. Before, the closing report was the first you heard of it.

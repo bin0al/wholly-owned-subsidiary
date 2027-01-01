@@ -26,7 +26,7 @@ const pool = Array.from({ length: 12 }, () => new THREE.Matrix4());
 
 export class FactoryView {
   constructor(scene) {
-    const most = { belt: 3000, bendRight: 1200, bendLeft: 1200, chevron: 2400, plate: 200, layer: 7000, coreF: 6000, coreP: 6000, coreS: 6000, carton: 2400, chute: 500, cursor: 4, tag: 240, sub: 260 };
+    const most = { belt: 3000, bendRight: 1200, bendLeft: 1200, chevron: 2400, plate: 200, layer: 7000, coreF: 6000, coreP: 6000, coreS: 6000, carton: 2400, chute: 500, cursor: 4, tag: 240, sub: 260, gate: 600 };
     this.swarms = {};
     for (const [name, make] of Object.entries(parts)) {
       const tiny = ["layer", "coreF", "coreP", "coreS", "chevron"].includes(name);
@@ -61,6 +61,7 @@ export class FactoryView {
         const size = 1 + held;
         const hop = held * 0.55 + (depth < this.quiet ? 0 : Math.sin((cell.worked / 10) * Math.PI) * 0.1); // not while you're standing in it
         swarms.sub.add(within(matrix, x, hop, z, a, size, size, size, here));
+        for (const d of cell.outs) swarms.gate.add(within(matrix, x, hop, z, d * QUARTER, size, size, size, here));
         const inner = pool[depth * 2 + 1];
         within(matrix, x, 0.105 * size + hop, z, a, (0.84 * size) / GRID, (0.84 * size) / GRID, (0.84 * size) / GRID, inner);
         if (depth < 3) this.drawFactory(cell.nested, inner.clone(), depth + 1);

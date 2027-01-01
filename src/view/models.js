@@ -240,6 +240,8 @@ export const parts = {
   bundle: body(carton, piece(box(0.44, 0.05, 0.44), boardDark, { at: [-0.06, 0.57, 0] }), ...[-1, 1].flatMap((s) => [piece(box(0.44, 0.03, 0.2), board, { at: [-0.06, 0.62, s * 0.31], turn: [s * 0.5, 0, 0] })])),
   repair: body(hull, piece(box(0.54, 0.06, 0.18), paper, { at: [-0.06, 0.56, 0] }), piece(box(0.18, 0.06, 0.54), paper, { at: [-0.06, 0.56, 0] })),
   dividend: body(black, piece(box(0.6, 0.06, 0.6), 0x44414b, { at: [-0.06, 0.56, 0] }), piece(tube(0.2, 0.2, 0.12, 12), 0xffffff, { at: [-0.06, 0.6, 0] }), piece(box(0.05, 0.14, 0.24), black, { at: [-0.06, 0.62, 0] })),
+  // A way out of a subsidiary: a gap in its wall, and the arrow every machine has.
+  gate: () => shape([piece(box(0.1, 0.135, 0.4), steelDark, { at: [0.455, 0.125, 0] }), arrow(paper, [0.47, 0.22, 0], 1.25)]),
   sub: () => shape([
     piece(box(0.98, 0.08, 0.98), hullDark, { at: [0, 0.04, 0] }),
     piece(box(0.86, 0.03, 0.86), 0xc9cdd6, { at: [0, 0.09, 0] }),

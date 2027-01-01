@@ -20,17 +20,17 @@ export function createDef(id, name, tier) {
   return { id, name, tier, version: 1, cells: new Array(GRID * GRID).fill(null) };
 }
 
-// Which sides a cell can send things out of.
+// Which sides a cell of a running factory can send things out of.
 export function exits(cell) {
   if (cell.part === "split") return [(cell.d + 3) % 4, cell.d, (cell.d + 1) % 4];
   if (cell.part === "bridge") return [0, 1, 2, 3];
-  if (cell.part === "sub") return [1, 2, 3].map((side) => (side + cell.d) % 4);
+  if (cell.part === "sub") return cell.outs;
   return [cell.d];
 }
 
 export function takesFrom(cell, side) {
   if (cell.part === "bridge") return true;
-  if (cell.part === "sub") return side === cell.d;
+  if (cell.part === "sub") return !cell.doors.includes(side);
   if (cell.part === "split") return side === opposite(cell.d);
   return side !== cell.d;
 }
@@ -74,11 +74,15 @@ export class Factory {
         feeds: [], // the sides something arrives from
         open: false, // an unboxing room with a crate on the table, or a copy already in the post
         nested: null, // a subsidiary's own factory
+        inbox: null, // what it's about to open
       };
       if (plan.part === "bridge") cell.slots.push(emptySlot());
       if (plan.part === "sub") {
         const same = old && old.part === "sub" && old.sub === plan.sub;
         cell.nested = same ? old.nested : new Factory(this.defs, plan.sub);
+        if (cell.nested.version !== cell.nested.def.version) cell.nested.build();
+        cell.shape = cell.nested.openings;
+        cell.outs = cell.doors = cell.shape.map((side) => (side + plan.d) % 4); // the sides its own lines lead out of
         cell.inbox = same ? old.inbox : null;
         cell.wait = 0;
         cell.boxes = same ? old.boxes : [null, [], [], []];
@@ -90,8 +94,47 @@ export class Factory {
       }
       return cell;
     });
+    for (const cell of this.cells) if (cell?.nested) cell.outs = this.ways(cell);
     this.order = this.sort();
     for (const cell of this.cells) if (cell) cell.feeds = [0, 1, 2, 3].filter((side) => takesFrom(cell, side) && this.fed(cell, side));
+    const openings = this.findOpenings();
+    if (String(openings) !== String(this.openings)) this.openings = openings;
+  }
+
+  // A subsidiary sends things out where its own lines lead out. If none of those sides leads anywhere out here
+  // it gets one more, so that dropping it onto a line doesn't cut it: a line that starts beside it, or else the edge.
+  // Never a line that's only going past.
+  ways(cell) {
+    const { doors } = cell;
+    if (!doors.length || doors.some((d) => this.leads(cell, d))) return doors;
+    const others = [2, 1, 3, 0].map((side) => (side + cell.d) % 4).filter((d) => !doors.includes(d) && this.leads(cell, d));
+    const starts = (d) => {
+      const next = this.neighbour(cell, d);
+      return next && !(next.part === "bridge" ? [d] : [0, 1, 2, 3]).some((side) => side !== opposite(d) && takesFrom(next, side) && this.fed(next, side));
+    };
+    const spare = others.find(starts) ?? others.find((d) => !this.neighbour(cell, d));
+    return spare === undefined ? doors : [...doors, spare];
+  }
+
+  // The sides that lines lead out of, followed all the way from the chutes.
+  findOpenings() {
+    const found = new Set();
+    const seen = new Set();
+    const visit = (cell, from) => {
+      const key = cell.index * 4 + (cell.part === "bridge" ? from : 0);
+      if (seen.has(key)) return;
+      seen.add(key);
+      for (const d of cell.part === "bridge" ? [opposite(from)] : exits(cell)) {
+        const next = this.neighbour(cell, d);
+        if (next && takesFrom(next, opposite(d))) visit(next, opposite(d));
+        else if (d !== 0 && at(cell.x + DX[d], cell.y + DY[d]) < 0) found.add(d);
+      }
+    };
+    for (const kind of KINDS) {
+      const first = this.cells[at(CORES[kind].chute, 0)];
+      if (first && takesFrom(first, 0)) visit(first, 0);
+    }
+    return [1, 2, 3].filter((side) => found.has(side));
   }
 
   // Another copy of this factory with the same goods in the same places, all the way in.
@@ -270,8 +313,11 @@ export class Factory {
         cell.pace[side] = PARTS.belt.time;
         cell.worked = 10;
       }
-      if (cell.ready[side] && !cell.pace[side] && this.send(cell, this.outlet(cell, side), cell.ready[side], env)) cell.ready[side] = null;
+      if (!cell.ready[side] || cell.pace[side]) continue;
+      const d = this.outlet(cell, side);
+      if (d !== undefined && this.send(cell, d, cell.ready[side], env)) cell.ready[side] = null;
     }
+    if (cell.nested.openings !== cell.shape) this.version = -1; // somebody rebuilt it, and lines may meet it differently now
   }
 
   // What the outside looks like from inside a subsidiary.
@@ -287,10 +333,11 @@ export class Factory {
   }
 
   // Where crates from one side of a subsidiary go: straight out if that leads
-  // anywhere, otherwise round to a side that does.
+  // anywhere, otherwise by another of its ways out that does.
   outlet(cell, side) {
-    const ways = [side, ...[1, 2, 3].filter((other) => other !== side)].map((way) => (way + cell.d) % 4);
-    return ways.find((d) => this.leads(cell, d)) ?? ways[0];
+    const straight = (side + cell.d) % 4;
+    if (cell.outs.includes(straight) && this.leads(cell, straight)) return straight;
+    return cell.outs.find((d) => this.leads(cell, d));
   }
 
   leads(cell, d) {
@@ -321,14 +368,9 @@ export class Factory {
       Object.assign(slot, { item, t: 0, from });
       return true;
     }
-    if (cell.part === "sub") {
-      if (cell.inbox) return false;
-      cell.inbox = item;
-      return true;
-    }
     const bit = 1 << from;
     const slot = cell.slots[0];
-    if (slot.item) {
+    if (slot.item || cell.inbox) {
       cell.want |= bit;
       return false;
     }
@@ -339,6 +381,10 @@ export class Factory {
     }
     cell.last = from;
     cell.want &= ~bit;
+    if (cell.nested) {
+      cell.inbox = item;
+      return true;
+    }
     if (cell.part === "bundle") {
       cell.hold.push(item);
       if (cell.hold.length < 2) return true;
@@ -352,6 +398,9 @@ export class Factory {
 }
 
 const emptySlot = () => ({ item: null, t: 0, from: 0 });
+
+// The sides a factory sends things out of, in its own frame.
+export const openingsOf = (defs, id) => new Factory(defs, id).openings;
 
 // What a hull of this size class eats: raw matter, or crates of it, or crates of crates.
 export function ration(kinds, tier) {
@@ -406,5 +455,6 @@ export function survey(defs, defId, seconds = 24, { full = false } = {}) {
     repair: sinks.repair / seconds,
     dividend: sinks.dividend / seconds,
     spilled: spilled / seconds,
+    factory: spare,
   };
 }

@@ -23,7 +23,7 @@ Checks:
 - [ ] No unlock changes a number the player already knows
 - [ ] At least 95% of winning runs still take 8 to 14 minutes
 
-State: not started, and waiting for the player's go-ahead. Milestones 0 to 3 are done and live. After a few runs on Milestone 3 the player reported that molehills couldn't be dodged and that a belt led back into a subsidiary froze the game; both are fixed, and how the molehills feel now is the next thing to hear. Bots win 79% of first runs, which is the number the third check compares with. The player hasn't said yet how the last screen, being passed over, or the two reworked last fights feel.
+State: not started, and waiting for the player's go-ahead. Milestones 0 to 3 are done and live. After a few runs on Milestone 3 the player reported that molehills couldn't be dodged and that a belt led back into a subsidiary froze the game; both are fixed, and how the molehills feel now is the next thing to hear. They then asked why subsidiaries connect on three sides whatever is inside; now only the sides its own lines lead out of are open. They're still playing through Milestone 3 and will say when they're done. Bots win 79% of first runs, which is the number the third check compares with. The player hasn't said yet how the last screen, being passed over, or the two reworked last fights feel.
 
 To protect, from the player:
 
