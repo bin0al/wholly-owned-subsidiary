@@ -47,3 +47,6 @@ Add one line each time something behaves differently than expected: what happene
 - An instanced batch that's full drops whatever comes last without a word. From high up, half the shrubs were missing.
 - Everything alive is food by the end of a run, so nothing counts as a target. Anything that needs the guns working there has to say so.
 - To show a new screen's sound in a browser without the page's own loop, import `game.js` and `sound.js` in a page, step them on a timer and read an `AnalyserNode`. That also catches a part that's too quiet to notice.
+- Products can go round in a loop and come back bigger, so anything that makes one has to respect `LOAD`. Ids are spelled out in full, and a crate of crates that doubled every pass ran out of memory in under a minute. Try random lines on saved factories after touching how goods move: the version with the bug ran out of memory every time within 45 seconds.
+- An error inside a tick stops the page's loop for good, so to a player every crash looks like a freeze. Look for a thrown error before looking for an endless loop.
+- `npm test` takes nearly three minutes because the tests that play whole runs share files. Giving each of them a process of its own with `--test-name-pattern`, and the rest one with `--test-skip-pattern`, runs the same tests in under one.

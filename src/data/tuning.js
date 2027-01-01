@@ -2,6 +2,7 @@
 export const TICK = 1 / 60;
 export const GRID = 5;
 export const CRATE = 4; // things in a crate, and how much faster a folded factory runs
+export const LOAD = 2048; // the most parts one product can have: everything in it, every layer and every crate
 export const LEVELS = 7; // levels in a size class
 export const FOLD_SCALE = 3.2; // how far the world shrinks at a fold
 export const FOLD_TICKS = 270;
@@ -55,6 +56,9 @@ export const SURGE = { lull: 3.4, least: 2.6, apart: 1.2, set: 4, first: 0.5, fr
 // slowing down or curving away is right. With every bite you take out of it, one more way is shut.
 // Each spot is [how far along your course, how far to one side].
 export const VOLLEY = { every: 2, bolts: 3, damage: 32, warning: 1.4, spots: [[1, 0], [1, 3.1], [1, -3.1], [0, 0], [0.5, 4.6], [0.5, -4.6], [0.9, 6.4]] };
+// Molehills aim for where you'll be when the warning runs out if you carry on as you are, so any change of mind gets you clear.
+// `off` is how far out that guess can be, in seconds and in units. Only one comes up at a time.
+export const MOLE = { warning: 1.25, off: 0.15, loose: 0.5, reach: 0.35, stand: 3.4 };
 export const HILL = { wakes: 3, near: 5, slam: 6.2, windup: 0.95 };
 
 // Mowing is mostly ammunition; animals are mostly growth.

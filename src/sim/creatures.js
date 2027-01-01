@@ -1,7 +1,7 @@
 // What nature does about you. Creatures never change their numbers; when you've
 // outgrown one, it stops hunting and starts running.
 import { CREATURES, WAVES } from "../data/creatures.js";
-import { FOLD_SCALE, HILL, HULL, LEVELS, TICK, VOLLEY } from "../data/tuning.js";
+import { FOLD_SCALE, HILL, HULL, LEVELS, MOLE, TICK, VOLLEY } from "../data/tuning.js";
 import { BARE, WATER } from "./ground.js";
 
 const rank = ([tier, level]) => tier * (LEVELS + 1) + level;
@@ -221,15 +221,16 @@ const AI = {
     else if (creature.state === "under") {
       if (far > 1) walk(creature, dx, dy, creature.kind.speed * pace);
       if (creature.t > 0 || far > 6) return;
-      const lead = 0.55 + game.rng.range(-0.2, 0.3);
-      creature.x = player.x + Math.cos(player.a) * player.v * lead + game.rng.range(-1.6, 1.6);
-      creature.y = player.y + Math.sin(player.a) * player.v * lead + game.rng.range(-1.6, 1.6);
-      change(creature, "windup", 0.85);
+      if (game.creatures.some((other) => other.kind.ai === "burrow" && other.state === "windup" && other.frozen <= 0)) return change(creature, "under", game.rng.range(0.3, 1));
+      const lead = MOLE.warning + game.rng.range(-MOLE.off, MOLE.off);
+      creature.x = player.x + Math.cos(player.a) * player.v * lead + game.rng.range(-MOLE.loose, MOLE.loose);
+      creature.y = player.y + Math.sin(player.a) * player.v * lead + game.rng.range(-MOLE.loose, MOLE.loose);
+      change(creature, "windup", MOLE.warning);
     } else if (creature.state === "windup") {
       if (creature.t > 0) return;
-      change(creature, "stand", 3.4);
+      change(creature, "stand", MOLE.stand);
       game.emit("erupt", { x: creature.x, y: creature.y, r: creature.r });
-      if (far < creature.r + half + 0.35) game.hurt(creature.kind.damage, creature.kind.name);
+      if (far < creature.r + half + MOLE.reach) game.hurt(creature.kind.damage, creature.kind.name);
       creature.bite = 1.5;
     } else if (creature.t <= 0) change(creature, "under", game.rng.range(0.8, 2.2));
   },

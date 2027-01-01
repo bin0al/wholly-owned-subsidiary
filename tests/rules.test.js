@@ -10,7 +10,7 @@ import { BARE, ROOT, WATER } from "../src/sim/ground.js";
 import { shoot, stepPatches, stepShots } from "../src/sim/shots.js";
 import { CREATURES, WAVES } from "../src/data/creatures.js";
 import { CARD_PARTS, LAYERS, PARTS } from "../src/data/parts.js";
-import { FOLD_SCALE, HULL, MEND, PAYOUT, SURGE, TICK } from "../src/data/tuning.js";
+import { FOLD_SCALE, HULL, LOAD, MEND, MOLE, PAYOUT, SURGE, TICK } from "../src/data/tuning.js";
 import { Demo } from "../src/view/demo.js";
 
 const line = (def, ...cells) => cells.forEach(([x, y, d, part = "belt", sub]) => (def.cells[at(x, y)] = { part, d, sub }));
@@ -898,6 +898,94 @@ test("a molehill can't be touched, or touch you, until it's up", () => {
   assert.equal(game.hp, 100);
   for (let i = 0; i < 120 && mole.state !== "stand"; i++) run(game, 1);
   assert.ok(isTarget(game, mole));
+});
+
+// A third of a second to notice, and then one of the things a person might do.
+test("going straight on is always wrong with a molehill, and any change of mind made in time is right", () => {
+  const answers = { "going straight on": [1, 0], braking: [0, 0], "turning left": [0, -1], "turning right": [0, 1] };
+  const game = driving(3);
+  reach(game, "hill");
+  game.spawnClock = Object.fromEntries(Object.keys(CREATURES).map((name) => [name, 1e9]));
+  game.ground.cells.fill(BARE);
+  game.river.nodes.length = 0;
+  game.roots.clear();
+  for (const [answer, [x, y]] of Object.entries(answers)) {
+    let hits = 0;
+    for (let go = 0; go < 24; go++) {
+      Object.assign(game.player, { x: game.ground.size / 2 - 8, y: game.ground.size / 2, a: 0, v: HULL.speed });
+      Object.assign(game, { hp: 100, mercy: 0 });
+      game.stats.hurt = {};
+      game.creatures = [spawn(game, "molehill", game.player.x + 2, game.player.y)];
+      const [mole] = game.creatures;
+      Object.assign(mole, { state: "under", t: 0, hp: 1e9 });
+      game.steer(1, 0);
+      run(game, 20);
+      assert.equal(mole.state, "windup");
+      game.steer(x, y);
+      for (let i = 0; i < 90 && mole.state === "windup"; i++) run(game, 1);
+      hits += game.stats.hurt.Molehill ? 1 : 0;
+    }
+    assert.equal(hits, answer === "going straight on" ? 24 : 0, `${answer}: hit ${hits} times out of 24`);
+  }
+});
+
+test("molehills come up one at a time, and never while you weren't looking", () => {
+  const game = driving(3);
+  reach(game, "hill");
+  game.creatures = Array.from({ length: 12 }, (_, i) => spawn(game, "molehill", game.player.x + 3, game.player.y + (i % 3)));
+  let most = 0;
+  for (let i = 0; i < 60 * 12; i++) {
+    run(game, 1);
+    game.hp = 100;
+    most = Math.max(most, game.creatures.filter(({ type, state }) => type === "molehill" && state === "windup").length);
+  }
+  assert.equal(most, 1);
+  const mole = game.creatures.find(({ type }) => type === "molehill");
+  Object.assign(mole, { state: "windup", t: 0.05 });
+  game.openFactory();
+  game.resume();
+  assert.ok(mole.t >= 0.7, "closing the factory leaves time to read what was about to land");
+  assert.ok(mole.t <= MOLE.warning);
+});
+
+// Crates that go round and back into what packed them used to double every time, until the page ran out of memory.
+test("a line from a subsidiary back into itself never makes goods too big to handle", () => {
+  const biggest = (factory) => Math.max(0, ...factory.cells.filter(Boolean).flatMap((cell) => [...cell.slots.map(({ item }) => item?.size || 0), cell.inbox?.size || 0, cell.nested ? biggest(cell.nested) : 0]));
+  for (const [machine, inside] of [["bundle", "belt"], ["belt", "bundle"], ["bundle", "bundle"], ["fry", "bundle"]]) {
+    const defs = { 1: createDef("1", "One", 1), 2: createDef("2", "Two", 2), 3: createDef("3", "Three", 3) };
+    line(defs[1], [2, 0, 2], [2, 1, 2], [2, 2, 1, inside], [3, 2, 1], [4, 2, 1]);
+    line(defs[2], [2, 0, 2], [2, 1, 2], [2, 2, 0, "sub", "1"], [3, 2, 0], [3, 1, 0, machine]);
+    line(defs[3], [2, 0, 2], [2, 1, 2], [2, 2, 0, "sub", "2"], [3, 2, 1], [4, 2, 1]);
+    // The last of the line goes in by hand: dragged along the top row and down into the subsidiary.
+    const builder = new Builder(defs, "2", {});
+    builder.setCursor(3, 0);
+    builder.press();
+    builder.setCursor(2, 0);
+    builder.setCursor(2, 2);
+    builder.release();
+    assert.deepEqual([defs[2].cells[at(3, 0)].d, defs[2].cells[at(2, 2)].d], [3, 0], "the line leads back in");
+    for (const top of ["2", "3"]) {
+      const factory = new Factory(defs, top);
+      const env = { dock: () => true, mail: () => true, sink: () => true, spill() {} };
+      let most = 0;
+      for (let tick = 0; tick < 60 * 60 && most < 1e5; tick++) {
+        if (tick % 30 === 0) factory.feed(top === "2" ? crate(Array(4).fill(raw("P"))) : crate(Array(4).fill(crate(Array(4).fill(raw("P"))))), env);
+        factory.tick(env);
+        if (tick % 10 === 0) most = Math.max(most, biggest(factory));
+      }
+      assert.ok(most <= 4096, `${machine} in the loop and ${inside} inside made something with ${most} parts`);
+    }
+  }
+});
+
+test("a crate that would be too big is packed with smaller things, and still holds as many", () => {
+  let product = raw("F");
+  for (let i = 0; i < 40; i++) product = crate([product, product, product]);
+  assert.ok(product.size <= LOAD && product.size > LOAD / 8);
+  assert.equal(product.items.length, 3);
+  for (let i = 0; i < LOAD * 2; i++) product = wrap("fry", product);
+  assert.ok(product.size <= LOAD);
+  assert.equal(unpack(crate([product, product])).length, 2);
 });
 
 test("an Unboxing Room sends on everything in a crate, in the wrapping the crate came in", () => {

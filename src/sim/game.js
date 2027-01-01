@@ -262,6 +262,7 @@ export class Game {
     if (this.builder.edits) this.sold = []; // a different factory from here on
     // The warnings were out of sight, so what's on its way takes a moment longer to land.
     for (const bolt of this.bolts) bolt.t = Math.max(bolt.t, Math.min(bolt.whole, 0.7));
+    for (const creature of this.creatures) if (creature.state === "windup" && ["burrow", "hill"].includes(creature.kind.ai)) creature.t = Math.max(creature.t, 0.7);
     this.setMode("drive");
   }
 

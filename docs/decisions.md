@@ -2,6 +2,18 @@
 
 Newest first. Log choices that shape the game or would be awkward to undo, not every small one. When a decision is replaced, leave the old entry and link the new one.
 
+## 2027-01-01: Molehills can be dodged, and goods have a biggest size
+
+- The player couldn't avoid molehills, and was right. Of three drivers on factories from real runs, one that never looked was caught by 41% of them, and one that reacted a third of a second late by 39%. The warning was 0.85 seconds and aimed a little ahead, so braking put you right on top of it.
+- A molehill now gives 1.25 seconds, aims for where you'll be if you carry straight on, and only one comes up at a time. Going straight is always wrong; braking or turning within 0.4 seconds or so is right. The late driver went from 109 damage a minute to 29, and the one that never looks from 99 to 77.
+- It still does 12 damage. Rejected: making it hit harder now that it can be dodged, because the complaint was about how much it hurt.
+- Opening the factory while a molehill or a hill is winding up leaves at least 0.7 seconds to read it afterwards, as it already did for lightning.
+- Hills stay as they are. They slam about once in two minutes, for 4 to 8 damage a minute.
+- In 200 bot runs, 79% win, up from 68%. Molehills ended 5 of them, down from 25. All 158 wins took between 8 and 14 minutes.
+- One product can have at most 2048 parts, counting everything in it and every layer and crate. A crate that would be bigger is packed with one thing out of each of its biggest items instead, so it still holds as many things and nothing ever waits. Without that, a line from a subsidiary back into itself, past a Variety Packer, made crates of crates until the page ran out of memory and froze. Rejected: refusing to draw the line, because loops are fun, and holding the goods back, because nothing may jam.
+
+To undo: `MOLE` and `LOAD` in `src/data/tuning.js`.
+
 ## 2026-12-30: Progress is saved in the browser
 
 - What carries over between runs is one JSON entry in the browser's own storage, with the game's name in front and a version number inside. The player agreed to this. It survives closing the page, but doesn't follow anyone to another browser or computer, and clearing the site's data deletes it.

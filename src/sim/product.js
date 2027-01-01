@@ -1,7 +1,7 @@
 // A product is a core, a layer around a product, or a crate of products.
 // Equal products are the same object, so they can be compared and cached freely.
 import { CORES, LAYERS, KINDS } from "../data/parts.js";
-import { SCORES, SHOT } from "../data/tuning.js";
+import { LOAD, SCORES, SHOT } from "../data/tuning.js";
 
 const known = new Map();
 function intern(id, make) {
@@ -11,10 +11,11 @@ function intern(id, make) {
 }
 
 export const raw = (kind) =>
-  intern(kind, () => ({ type: "core", kind, mass: CORES[kind].mass, price: CORES[kind].price, layers: 0 }));
+  intern(kind, () => ({ type: "core", kind, mass: CORES[kind].mass, price: CORES[kind].price, layers: 0, size: 1 }));
 
-export const wrap = (op, inner) =>
-  intern(`${op}(${inner.id})`, () => ({
+export const wrap = (op, inner) => {
+  if (inner.size >= LOAD) return inner;
+  return intern(`${op}(${inner.id})`, () => ({
     type: "layer",
     op,
     inner,
@@ -22,17 +23,31 @@ export const wrap = (op, inner) =>
     mass: inner.mass,
     price: inner.price * SCORES.wrap,
     layers: inner.layers + 1,
+    size: inner.size + 1,
   }));
+};
 
-export const crate = (items) =>
-  intern(`[${items.map((item) => item.id).join(",")}]`, () => ({
+// A line can lead crates back into whatever packed them. Left alone they'd double every time round,
+// so when a crate would come out too big, the biggest things in it are opened and one thing from each goes in instead.
+export function crate(items) {
+  let size = total(items);
+  while (size > LOAD) {
+    const biggest = items.reduce((most, item) => (item.size > most.size ? item : most));
+    items = items.map((item) => (item === biggest ? unpack(item)?.[0] || item.inner : item));
+    size = total(items);
+  }
+  return intern(`[${items.map((item) => item.id).join(",")}]`, () => ({
     type: "crate",
     items: Object.freeze([...items]),
     kind: mostCommon(items),
     mass: items.reduce((sum, item) => sum + item.mass, 0),
     price: items.reduce((sum, item) => sum + item.price, 0) * SCORES.crate,
     layers: 1,
+    size,
   }));
+}
+
+const total = (items) => items.reduce((sum, item) => sum + item.size, 1);
 
 function mostCommon(items) {
   const count = (kind) => items.filter((item) => item.kind === kind).length;

@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { LAYERS, CORES } from "../data/parts.js";
 import { CREATURES } from "../data/creatures.js";
-import { ACQUIRED, FOLD_SCALE, FOLD_TICKS, GRID, HILL, NOTICE, REVIEW, SURGE } from "../data/tuning.js";
+import { ACQUIRED, FOLD_SCALE, FOLD_TICKS, GRID, HILL, MOLE, NOTICE, REVIEW, SURGE } from "../data/tuning.js";
 import { isEdible, canSwallow, isHidden } from "../sim/creatures.js";
 import { share } from "../sim/river.js";
 import { at } from "../sim/factory.js";
@@ -763,10 +763,10 @@ export class View {
     };
     if (kind.ai === "burrow") {
       if (state === "under") return swarm.add(pose(x, -0.16, y, creature.a, 0.5, 0.42 + Math.abs(Math.sin(this.time * 14 + creature.id)) * 0.12, 0.5), accent);
-      if (state === "windup") return warn(r + 0.35, 1 - t / 0.85);
+      if (state === "windup") return warn(r + MOLE.reach, 1 - t / MOLE.warning);
       // Up in a moment, down at the end.
-      const up = Math.min(1, state === "stand" ? Math.min((3.4 - t) * 7, t * 4) : 1);
-      const jolt = 1 + Math.max(0, 0.3 - (3.4 - t)) * (state === "stand" ? 1.6 : 0);
+      const up = Math.min(1, state === "stand" ? Math.min((MOLE.stand - t) * 7, t * 4) : 1);
+      const jolt = 1 + Math.max(0, 0.3 - (MOLE.stand - t)) * (state === "stand" ? 1.6 : 0);
       swarm.add(pose(x, (up - 1) * 1.1 * r + drop, y, Math.atan2(game.player.y - y, game.player.x - x), r, r * jolt, r), accent, tint, strength);
     } else if (state === "asleep") {
       // Scenery doesn't usually breathe.
