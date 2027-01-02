@@ -54,6 +54,8 @@ Left over, none of it blocking:
 Good to know:
 
 - `play goto NAME` starts a fresh game and jumps ahead. First class: `bench` (every machine in the tray), `wasps`, `goose`, `fold`. Second: `county`, `cards` (the three machines that need crates), `storm`, `weather` (the storm as the last fight of its class), `merger` (the second fold). Third: `region`, `river` (beside it), `hill`, `finale` (at the wet end of the river). `notice2` and `notice3` are the offers just before each last fight. The end of a run: `noticed` (the last swallow), `review` (the last screen), `picked`, `passed`, and `dead` (the report with the smallest factory).
+- `picked`, then `reload`, then `pick` shows what carries over: the old company on a card, the machines that were won, other machines on the title, more offers to discontinue.
+- `play sim --progress FILE` plays runs for somebody with that save. `tests/saves/` has one for every version, and `--always company` takes the company in it.
 - `play drive FRAMES` lets a bot play on, and after `start --pad` it only has the gamepad.
 - Bots: `mower` plays properly, `loafer` does too but lets go of the wheel on the last screen, `fumbler` presses anything. `play sim` counts how their runs ended.
 - `play busy [PLACE...]` finds the most crowded eight seconds after each checkpoint and times every frame of them at 1920x1080.

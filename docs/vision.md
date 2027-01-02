@@ -11,6 +11,7 @@ You drive a harvester with a live factory on its back. What it eats goes in the 
 - **Ten seconds:** steer the mouth into produce, keep the crowd on your strong side, watch the shot you designed come apart.
 - **Ten minutes:** pause at each level, add a machine, reroute a line. Species that hunted you get price tags.
 - **A run:** fill a 5x5 grid, get folded into a tile, wire around your old self, eat the thing at the top of the size class, get folded again. Lawn, County, Region: first animals fight you, then weather, then the land itself. Eat the last of it and something bigger gets a level-up, with you on one of the cards.
+- **The next run:** whoever lost to you on that last screen is for sale as a machine, and the company that got picked is on a card, still running.
 
 ## Pillars
 
@@ -33,7 +34,7 @@ A supermarket circular printed on cheap paper: flat inks, black halftone shadows
 - Nature `#2f8f55` to `#1f5f4a`. Barren cardboard `#d9b988`. Paper `#f4ecd9`. Ink `#1c1a1f`. Hull cobalt `#2b49d6`.
 - Red `#e5352b` means it can hurt you, and nothing else is red. A white price tag means you can swallow it.
 - Water `#2f9aa3`, with a red bank while it can hurt you and a paper one when it can't.
-- Layer inks: Batter orange, Fizz cyan, Logo magenta, Fun Size yellow, Frozen pale ice, Pop-Up purple. Contents: fibre green, protein pink, sugar cream. Crates brown.
+- Layer inks: Batter orange, Fizz cyan, Logo magenta, Fun Size yellow, Frozen pale ice, Pop-Up purple, and from the rivals Revolving plum, Irresistible lime, Two-for-One mint. Contents: fibre green, protein pink, sugar cream. Crates brown.
 - The interface is a nutrition label: black rules and heavy type on paper. Colour only for what the inks above mean.
 - Machines snap and stamp; nature sways. In-store muzak, and each fold adds the old tune on top, tiny and four times as fast.
 

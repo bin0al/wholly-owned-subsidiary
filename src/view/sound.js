@@ -161,6 +161,9 @@ export class Sound {
       case "gather":
         if (this.ready("gather", 0.05)) this.beep(note(79), 0.06, { gain: 0.06, to: note(86) });
         break;
+      case "returned":
+        if (this.ready("returned", 0.16)) this.beep(420, 0.16, { type: "triangle", gain: 0.03, to: 840 });
+        break;
       case "double":
         if (this.ready("double", 0.07)) this.beep(1760, 0.03, { type: "square", gain: 0.012 });
         break;

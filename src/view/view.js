@@ -16,6 +16,7 @@ const FOV = 30;
 const PITCH = 0.98; // how far down the camera looks while driving
 const TRAY = 0.61; // height of the grid on a hull of size 1
 const CELL = 0.345; // one cell on a hull of size 1
+const RETURN = 26; // ticks for a copy to fly back to the front
 
 export class View {
   constructor(canvas, game) {
@@ -59,6 +60,7 @@ export class View {
     for (const [name, make] of Object.entries(effects)) this.effects[name] = new Swarm(this.scene, make(), most[name], { outlined: ["ice", "bolt", "stall", "bag"].includes(name), shadow: ["puff", "stall", "bag"].includes(name) });
 
     this.bits = []; // loose scraps
+    this.returns = []; // what's on its way over the factory, back to the front of it
     this.rings = [];
     this.samples = []; // what a trial run would have fired
     this.trash = []; // swallowed, and nowhere to put it
@@ -247,7 +249,7 @@ export class View {
         this.follow.x = player.x;
         this.follow.y = player.y;
         this.eye.set(player.x + old.x / FOLD_SCALE, old.y / FOLD_SCALE, player.y + old.z / FOLD_SCALE);
-        this.bits.length = this.rings.length = this.trash.length = 0;
+        this.bits.length = this.rings.length = this.trash.length = this.returns.length = 0;
       } else this.snap();
     }
     this.roll += game.player.v / 60;
@@ -263,6 +265,7 @@ export class View {
     this.near += (near - this.near) * pace;
     this.settling = this.eye.distanceTo(eye) > eye.y * 0.004;
     this.shake *= 0.86;
+    this.returns = this.returns.filter((each) => ++each.age < RETURN);
     this.bits.forEach(fall);
     this.trash.forEach(fall);
     this.trash = this.trash.filter((junk) => junk.t > 0);
@@ -461,6 +464,9 @@ export class View {
         else if (event.hit) this.burst(event.x, event.y, 0.5, CORES[event.kind].ink, 3, 3, 0.11);
         break;
       }
+      case "returned":
+        this.returns.push({ ...event, age: 0 });
+        break;
       case "double":
         this.burst(event.x, event.y, 0.6, LAYERS[event.op].ink, 2, 2, 0.1);
         break;
@@ -539,7 +545,7 @@ export class View {
         break;
       case "acquired":
         this.shake = 0.12;
-        this.bits.length = this.rings.length = this.trash.length = 0;
+        this.bits.length = this.rings.length = this.trash.length = this.returns.length = 0;
         break;
       case "won":
         this.shake = 1;
@@ -651,6 +657,7 @@ export class View {
     this.factory.quiet = floors.length - 1 - base;
     this.factory.trail = new Set(floors.slice(1));
     this.factory.drawFactory(floors[base], this.gridPose());
+    if (!base) for (const { x, y, product, age } of this.returns) this.factory.drawReturn(product, this.gridPose(), x, y, (age + 1) / RETURN);
     this.factory.quiet = 0;
     if (around && this.boxed) this.factory.drawBays(around.tile, around.parent, this.editPose(), (game.modeTicks % CRATE) / CRATE, this.boxed.ages);
     if (!base) this.drawBarrels(this.shown, this.gridPose(), 1 / CELL, (0.72 - TRAY) / CELL, 1);

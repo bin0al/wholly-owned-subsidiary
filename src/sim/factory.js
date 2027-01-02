@@ -401,7 +401,7 @@ export class Factory {
         if (!this.send(cell, cell.d, item, env)) continue;
         slot.item = null;
         cell.turn = Math.min(part.back, cell.turn + 1);
-        if (cell.turn === part.back && env.back?.(item)) [cell.turn, cell.worked] = [0, 10];
+        if (cell.turn === part.back && env.back?.(item, cell)) [cell.turn, cell.worked] = [0, 10];
       } else if (cell.part === "sort") {
         cell.to = this.sorted(cell, slot.item);
         if (this.send(cell, cell.to, slot.item, env)) slot.item = null;
@@ -473,10 +473,11 @@ export class Factory {
         return cell.boxes[side].push(item) > 0;
       },
       mail: (side, item) => inner.outside.mail((side + cell.d) % 4, item),
+      // However deep the desk is, whoever is outside sees it come out of this tile.
+      back: (item) => inner.outside.back?.(item, cell),
     });
     inner.outside = env;
     inner.sink = env.sink;
-    inner.back = env.back;
     inner.spill = env.spill;
     return inner;
   }

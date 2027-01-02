@@ -434,6 +434,13 @@ test("the returns desk sends a copy of every seventh thing round again", () => {
   // However deep it is, it's the front of the hull that gets them.
   line(defs[2], [0, 0, 1], [1, 0, 1], [4, 0, 3], [3, 0, 3], [2, 0, 2], [2, 1, 0, "sub", "1"], [2, 2, 2], [2, 3, 2], [2, 4, 2]);
   assert.ok(survey(defs, "2", 60).returned > 0);
+  const places = new Set();
+  const outer = new Factory(defs, "2");
+  for (let i = 0; i < 4000; i++) {
+    if (i % 30 === 0) outer.feed(raw("P"), { spill() {} });
+    outer.tick({ dock: () => true, mail: () => true, sink: () => true, spill() {}, back: (item, { x, y }) => places.add(`${x},${y}`) });
+  }
+  assert.deepEqual([...places], ["2,1"], "and it's seen to come out of the tile it's in");
   // A front that's full is left alone, and nothing stops for it.
   const factory = new Factory(defs, "1");
   const out = [];

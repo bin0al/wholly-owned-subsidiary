@@ -191,6 +191,13 @@ export class FactoryView {
     cell.hold.forEach((product, i) => this.drawProduct(product, matrix, x - 0.06, 0.62, z + (i - 0.5) * 0.24, 0, 0.26, depth + 1));
   }
 
+  // From a machine to the chute it's for, high enough to clear everything in between.
+  drawReturn(product, matrix, column, row, t) {
+    const middle = (GRID - 1) / 2;
+    const go = smooth(t);
+    this.drawProduct(product, matrix, mix(middle - row, middle + 0.76, go), 0.35 + Math.sin(go * Math.PI) * 1.5, mix(column - middle, CORES[product.kind].chute - middle, go), 0, 0.62, 1);
+  }
+
   // A stack of coloured trays, outermost layer at the bottom, contents on top.
   drawProduct(product, matrix, x, y, z, a, size, depth = 0) {
     const { swarms } = this;

@@ -102,7 +102,7 @@ export class Game {
       dock: (side, lane, product) => this.fire(side, lane, product),
       mail: (side, product) => this.post(side, product),
       sink: (kind, product) => this.cashIn(kind, product),
-      back: (product) => this.factory.takesBack(product),
+      back: (product, cell) => this.goBack(this.factory, product, cell),
       spill: (product) => {
         this.stats.spilledMass += product.mass;
         this.emit("spill", { product });
@@ -271,7 +271,7 @@ export class Game {
       dock: (side, lane, product) => (this.emit("trial", { side, lane, product }), true),
       mail: (side, product) => (this.emit("trial", { side: side || 2, lane: this.posted++ % GRID, product, posted: true }), true),
       sink: () => true,
-      back: (product) => this.trial.takesBack(product),
+      back: (product, cell) => this.goBack(this.trial, product, cell),
       spill() {},
     };
   }
@@ -653,6 +653,13 @@ export class Game {
     const key = side * 10 + lane;
     if (this.tick < (this.docks[key] || 0) || !this.launch(side, lane, product, DOCK.range)) return false;
     this.docks[key] = this.tick + DOCK.cooldown;
+    return true;
+  }
+
+  // A copy goes in at the front again. `cell` is where on the hull it comes from.
+  goBack(factory, product, cell) {
+    if (!factory.takesBack(product)) return false;
+    this.emit("returned", { x: cell.x, y: cell.y, product });
     return true;
   }
 
