@@ -11,8 +11,6 @@ The `## Now` section is loaded into every session. Keep it accurate and under ab
 - **An unlock must never feel like a punishment.** Any offer can be banned for the rest of the run, with another ban earned every few machines unlocked. No switching machines off beforehand, which only rewards cutting the list down to favourites.
 - **Other starting machines**, so the first level can begin differently.
 
-The design problem to solve first: a three-storey conglomerate dropped into a lawnmower would win the run on its own. How strong it may be, and when it's offered, decides whether this is a treat or a cheat.
-
 Checks:
 
 - [ ] A company that was picked is offered in a later run, by name, and does what it did when it left (state compared)
@@ -23,7 +21,7 @@ Checks:
 - [ ] No unlock changes a number the player already knows
 - [ ] At least 95% of winning runs still take 8 to 14 minutes
 
-State: not started, and waiting for the player's go-ahead. Milestones 0 to 3 are done and live. The player has been through the whole of Milestone 3, won several times, and was picked over Tuesday and Gravity; they're really enjoying where the game is. Their reports so far are all dealt with: molehills that couldn't be dodged, a belt back into a subsidiary that froze the game, subsidiaries that were open on three sides, a last screen that looked like their own, and no way to see how crates are opened and packed. They haven't seen the last two changes yet. Bots win 79% of first runs, which is the number the third check compares with.
+STATE
 
 To protect, from the player:
 
@@ -34,10 +32,6 @@ To protect, from the player:
 - Direct Mail paid that off: something deep inside that acts on the outside world.
 - What they settled on after several wins: a Shareholder Chute or Variety Packer right at the inlets so nothing is wasted, the three inlets joined into one belt, long chains of weapons, and subsidiaries chained one after another. Most of the work still goes into the smallest factory.
 - Taking a few tries to win is fine. The sound and the gamepad both work well as they are.
-
-The save is settled: the player agreed to keep it in the browser. It's one versioned JSON entry in `localStorage`, prefixed like the sound setting in `src/view/sound.js`.
-
-Next step: solve the design problem above on paper, then build the save. `close()` in `src/sim/game.js` already gathers everything about a finished run, and `acquire()` puts a finished company into a tile of someone else's machine.
 
 Left over, none of it blocking:
 

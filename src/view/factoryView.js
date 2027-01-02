@@ -122,10 +122,11 @@ export class FactoryView {
       const [box, ready] = [tile.boxes[side], tile.ready[side]];
       if (!tile.nested.openings.includes(side) && !box.length && !ready) continue;
       pad(side);
-      const pack = (items, x, z) => {
-        swarms.carton.add(within(matrix, x, 0, z, 0, BOX, BOX, BOX, here));
+      // An old company hands on loose what it was handed loose, so there's no box around it.
+      const pack = (items, x, z, loose) => {
+        if (!loose) swarms.carton.add(within(matrix, x, 0, z, 0, BOX, BOX, BOX, here));
         items.forEach((item, i) => {
-          let [dx, y, dz] = corner(i, 4);
+          let [dx, y, dz] = loose ? [0, 0.08, 0] : corner(i, 4);
           [dx, dz] = [x + dx, z + dz];
           if (i === items.length - 1 && ages[side] < 12) {
             // Out of the barrel it left by, and into the box.
@@ -135,7 +136,7 @@ export class FactoryView {
             [dx, dz] = [mix(bx, dx, t), mix(bz, dz, t)];
             y = mix(0.45, y, t) + Math.sin(t * Math.PI) * 0.35;
           }
-          this.drawProduct(item, matrix, dx, y, dz, 0, BOX * 0.42, 1);
+          this.drawProduct(item, matrix, dx, y, dz, 0, loose ? 0.62 : BOX * 0.42, 1);
         });
       };
       const gone = ready ? clamp(1 - (tile.pace[side] - part) / PARTS.belt.time) : 1;
@@ -146,9 +147,10 @@ export class FactoryView {
         const turn = ((to - side + 6) % 4) - 2;
         const angle = (side + turn * smooth((gone - 0.25) / 0.4)) * QUARTER;
         const far = BAY + smooth((gone - (turn ? 0.6 : 0.25)) / (turn ? 0.4 : 0.75)) * (way === undefined ? 1.1 : 2.4);
-        pack(ready.items, Math.cos(angle) * far, Math.sin(angle) * far);
+        const boxed = ready.type === "crate";
+        pack(boxed ? ready.items : [ready], Math.cos(angle) * far, Math.sin(angle) * far, !boxed);
       }
-      if (gone > 0.5 || box.length) pack(box, Math.cos(side * QUARTER) * BAY, Math.sin(side * QUARTER) * BAY);
+      if (gone > 0.5 || box.length) pack(box, Math.cos(side * QUARTER) * BAY, Math.sin(side * QUARTER) * BAY, tile.loose);
     }
   }
 

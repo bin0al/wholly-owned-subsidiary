@@ -2,6 +2,20 @@
 
 Newest first. Log choices that shape the game or would be awkward to undo, not every small one. When a decision is replaced, leave the old entry and link the new one.
 
+## 2027-01-01: Rivals you beat become machines, and nothing is ever switched off for good
+
+- The five others on the last screen were only ever a joke and a card. Now each one that loses is for sale, and turns up in later runs as a machine: the Moon circles the hull, Winter freezes everything outside, Gravity drags a crowd together, a Coastline comes in twos, and Tuesday keeps coming back. Being picked beats two of them, being passed over one. Those you haven't beaten yet are dealt first, so three wins have all five.
+- Each does something no other machine does. None is a better version of one you have, and what you've won changes no number anywhere: a test compares every part, hull and payout for a save with everything and one with nothing.
+- Each is sure to be offered once, early in the next run and one at a time, marked "New". Something you won and then don't see for three runs isn't a reward.
+- The Sorter is the basic one: free, as many as you like, and it comes with the first fold. That's the moment one line starts carrying everything, which is what it's for.
+- **Any offer can be discontinued for the rest of the run**, your old company and franchises included. It's stamped and something else takes its place at once. One a run from the start, and another for every three machines won. There's still always something on offer that you'd see in the air. Rejected: switching machines off before a run, which rewards cutting the list down to favourites.
+- **Winning machines must not make the next run harder.** It did: five more in the deck made the Warranty Desk rarer, and a bot with everything unlocked won 71% of its runs against 81% with nothing. The desk now turns up as often as it always has, however many machines you've won, and a machine that's new never takes its card.
+- Gravity's pile also hurts, harder the more it catches. Pulling a crowd together did nothing by itself, and it was the weakest card in the deck. Winter freezes rivers too, and a frozen river is food.
+- **Other machines to set out with**: the Edger fires everything from one side in packs of three, the Leaf Blower everything from the back, homing. Without a Warranty Desk, bots won 15% and 4% of their runs with them, so every one of them can mend itself, and each has a weapon to make up for firing one way. The Second-Hand Mower has the belts of your last run's first floor, and the machines have been repossessed, so even a lost run leaves something.
+- With nothing unlocked, a run is the same as before, tick for tick.
+
+To undo: `part` in `src/data/rivals.js` says who becomes what, `earn` and `leavings` in `src/sim/game.js` when, `BANS` in `src/data/tuning.js` how many offers can go, and `src/data/starts.js` holds the machines to set out with.
+
 ## 2027-01-01: An old company comes back whole, and there's only one of it
 
 - A company that was picked is offered again at level 2 of a later run, in every size class until it's taken. It stands where you stood on the last screen. The newest comes first, one from longer ago in the second class, and the three newest are kept. A run can take on one.

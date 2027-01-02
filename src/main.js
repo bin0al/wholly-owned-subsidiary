@@ -41,6 +41,8 @@ if (harness) {
   let last = performance.now();
   let owed = 0;
   const frame = (now) => {
+    // First, so that one mistake costs a frame and not the whole run.
+    requestAnimationFrame(frame);
     owed = Math.min(owed + (now - last) / 1000, 0.1);
     last = now;
     input.poll();
@@ -49,7 +51,6 @@ if (harness) {
       owed -= 1 / 60;
     }
     draw();
-    requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
 }

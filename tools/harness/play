@@ -7,6 +7,8 @@
 //   play drive FRAMES      lets a bot play on from here, building as it goes
 //   play smoke [URL]       the page as a player gets it: real time, sound on, no hooks
 //   play busy [PLACE...]   finds the most crowded seconds after each checkpoint, plays them in real time at 1920x1080 and times every frame
+//   play tour [SAVE...]    draws every checkpoint and every floor, with goods moving, and inside the company of every save in tests/saves
+//                          or of the ones given. Finds what only breaks when it's drawn.
 // goto always starts from a fresh run with the same seed. What earlier runs in this session saved is still there, as it
 // would be for a player: picked, then pick, offers the company that was picked. start begins with nothing saved.
 // Set PLAY_SESSION to a name to keep two sessions apart.
@@ -109,6 +111,7 @@ const commands = {
   serve,
   smoke,
   busy,
+  tour,
 };
 
 function print({ lines }) {
@@ -245,6 +248,41 @@ async function busy() {
   if (problems.length) process.exit(1);
 }
 
+async function tour() {
+  const places = ["bench", "wasps", "goose", "fold", "county", "cards", "storm", "weather", "merger", "region", "river", "hill", "finale", "noticed", "review", "picked", "passed", "dead"];
+  const saves = args.length ? args : readdirSync(join(root, "tests", "saves")).map((file) => join(root, "tests", "saves", file));
+  const jobs = [...(args.length ? [] : places.map((place) => ({ name: place, place }))), ...saves.map((file) => ({ name: file, place: "pick", save: readFileSync(file, "utf8") }))];
+  const total = jobs.length;
+  const site = await startSite();
+  const browser = await openBrowser();
+  const problems = [];
+  let floors = 0;
+  // Six pages at once. Each is its own player, with its own storage.
+  await Promise.all(Array.from({ length: Math.min(6, total) }, async () => {
+    for (let job; (job = jobs.shift()); ) {
+      const context = await browser.newContext({ viewport: { width: 480, height: 270 } });
+      try {
+        const page = await context.newPage();
+        page.setDefaultTimeout(100_000);
+        page.on("pageerror", (error) => problems.push(`${job.name}: ${error.stack}`));
+        if (job.save) await page.addInitScript((save) => localStorage.setItem("wholly-owned-subsidiary/progress", save), job.save);
+        await page.goto(`${site.address}?harness&seed=${flag("seed", "3")}`);
+        await page.waitForFunction(() => window.harnessReady, null, { timeout: 25_000 });
+        await page.evaluate((name) => window.harness.goto(name), job.place);
+        const seen = await page.evaluate(() => window.harness.tour());
+        floors += seen;
+      } catch (error) {
+        problems.push(`${job.name}: ${error.message.split("\n").slice(0, 4).join(" | ")}`);
+      }
+      await context.close();
+    }
+  }));
+  await browser.close();
+  site.process.kill();
+  console.log(JSON.stringify({ visited: total, floors, problems }, null, 2));
+  if (problems.length) process.exit(1);
+}
+
 async function startSite() {
   const child = spawn(process.execPath, [join(root, "tools", "serve.mjs"), String(20000 + Math.floor(Math.random() * 30000))], { stdio: ["ignore", "pipe", "inherit"], windowsHide: true });
   const address = await new Promise((done, stop) => {
@@ -312,7 +350,14 @@ async function serve() {
     }
   };
   const shoot = async () => {
-    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => (window.harness.draw(), requestAnimationFrame(done)))));
+    await page.evaluate(() => new Promise((done, fail) => requestAnimationFrame(() => {
+      try {
+        window.harness.draw();
+      } catch (problem) {
+        return fail(problem);
+      }
+      requestAnimationFrame(done);
+    })));
     // Claim the number first, so two sessions can't take the same one.
     let file;
     for (let number = Math.max(0, ...readdirSync(shots).map((name) => parseInt(name, 10) || 0)) + 1; !file; number++) {
@@ -437,5 +482,5 @@ function measure(results) {
   };
 }
 
-if (!commands[command]) fail("Use one of: start, do, stop, state, reload, goto, drive, sim, smoke, busy");
+if (!commands[command]) fail("Use one of: start, do, stop, state, reload, goto, drive, sim, smoke, busy, tour");
 await commands[command]();

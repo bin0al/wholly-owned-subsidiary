@@ -1,5 +1,6 @@
 // The half of the harness that lives in the page. Only loaded with ?harness.
-import { BOTS } from "../../src/sim/bots.js";
+import { BOTS, floors } from "../../src/sim/bots.js";
+import { GRID } from "../../src/data/tuning.js";
 import { createRng } from "../../src/sim/rng.js";
 import { Pilot } from "./pilot.js";
 
@@ -46,6 +47,31 @@ export function startHarness({ game, view, hud, input, tick, draw }) {
     },
     draw() {
       draw();
+    },
+    // Draws every third tick from here on: what's on the screen now, and then every floor of the factory with goods on
+    // it. An old company on offer is taken on first. Goods take their time when you're deep inside, so that's longer.
+    tour() {
+      const look = (ticks = 240) => {
+        for (let i = 0; i < ticks; i++) tick(), i % 3 || draw();
+      };
+      look();
+      if (game.mode === "pick") {
+        const own = game.cards.indexOf("sub:g0");
+        game.choose(Math.max(0, own));
+        if (own >= 0) game.builder.setCursor(2, game.factory.cells[12] ? 2 : 1), game.press("place"), game.release("place");
+      }
+      if (game.driving) game.openFactory();
+      if (game.mode !== "build") return 0;
+      while (game.builder.leave());
+      const ways = floors(game.defs, game.topId);
+      for (const way of ways) {
+        for (const i of way) game.builder.setCursor(i % GRID, Math.floor(i / GRID)), game.builder.enter();
+        look(900);
+        while (game.builder.leave());
+      }
+      game.resume();
+      look();
+      return ways.length;
     },
     // How much there is to work out and draw, tick by tick, while a bot plays on.
     scan(name, ticks) {
