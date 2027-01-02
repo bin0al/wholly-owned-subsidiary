@@ -101,7 +101,7 @@ export const PARTS = {
   mail: { name: "Direct Mail", does: "Copies every second thing that passes and fires the copy straight out of the hull, however deep it is. Copies fly further.", ink: 0xf4ecd9, time: 12, weight: 6, mail: true, patience: 20, from: 2 },
   repair: { name: "Warranty Desk", does: "Repairs your hull with every second thing that passes. More layers repair more. Takes nothing while the hull is full.", ink: 0x2b49d6, time: 24, weight: 5, share: "repair" },
   dividend: { name: "Shareholder Chute", does: "Passes goods along. If the line ahead is blocked, it turns them into growth instead. More layers, more growth.", ink: 0x1c1a1f, time: 24, weight: 6, cut: "dividend", patience: 20 },
-  back: { name: "Returns Desk", does: "Puts a copy of every seventh thing that passes back in at the front of the hull, with every layer it has.", ink: 0x8e97a6, time: 12, weight: 6, back: 7, rival: "tuesday" },
+  back: { name: "Returns Desk", does: "Puts a copy of every fifth thing that passes back in at the front of the hull, with every layer it has.", ink: 0x8e97a6, time: 12, weight: 6, back: 5, rival: "tuesday" },
   winter: { name: "Winter Sale", does: "Takes every second thing. Once it has enough, everything outside freezes for a moment. Frozen things can be swallowed up to two levels early.", ink: 0xe9eff2, time: 24, weight: 6, share: "winter", rival: "winter" },
   sub: { name: "Subsidiary", does: "A working factory in one tile. Opens every crate that comes in and packs what leaves in fours. Its own belts decide which sides are ways out.", ink: 0x2b49d6, weight: 0 },
 };

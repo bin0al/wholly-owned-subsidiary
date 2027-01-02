@@ -776,13 +776,17 @@ export class Game {
     return Math.min(1, (rate * 4 ** (1 - this.tier) * WINTER.every) / WINTER.full);
   }
 
-  // Everything outside, except for what ends a size class.
+  // Everything outside. What ends a size class is too big to freeze, but the cold slows it down.
   winter() {
     this.frost = 0;
     this.thaw = this.tick + WINTER.every * 60;
     const { x, y } = this.player;
     for (const creature of this.creatures) {
-      if (creature.boss || isHidden(creature) || isFood(this, creature) || Math.hypot(creature.x - x, creature.y - y) > WINTER.reach + creature.r) continue;
+      if (isHidden(creature) || isFood(this, creature) || Math.hypot(creature.x - x, creature.y - y) > WINTER.reach + creature.r) continue;
+      if (creature.boss) {
+        creature.slow = Math.max(creature.slow, WINTER.slow);
+        continue;
+      }
       creature.frozen = Math.max(creature.frozen, WINTER.seconds);
       creature.lift = 0;
     }
@@ -1258,7 +1262,8 @@ function strip(defs) {
   const floor = cells.map((cell, i) => cell && { part: PARTS[cell.part].free || i === desk ? cell.part : "belt", d: cell.part === "sub" ? (cell.d + 2) % 4 : cell.d });
   const spot = [at(4, 0), at(2, 0), at(0, 0)].find((i) => floor[i]?.part === "belt");
   if (desk < 0 && spot !== undefined) floor[spot].part = "repair";
-  // It has to be worth setting out with.
+  // It has to be worth setting out with, and something else than what everyone starts with.
+  if (plan(STARTS.mower.floor).every((cell, i) => cell?.part === floor[i]?.part && cell?.d === floor[i]?.d)) return null;
   const { fired, repair } = survey({ 1: { ...defs[1], cells: floor } }, "1", 20);
   return fired.some((goods) => goods?.length) && repair ? floor : null;
 }

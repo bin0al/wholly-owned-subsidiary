@@ -288,7 +288,7 @@ export class Hud {
     const say = about !== "sub" ? PARTS[about].does
       : builder.cardboard ? "A cardboard cut-out of your old company. Goods pass it by. The real one is in the first copy of this factory."
       : !under?.sub && !builder.fits(builder.hand) ? "A company may not own itself. Legal has checked."
-      : isGuest(defs[sub]) && defs[sub].top ? "Your old company. Anything put in loose comes out loose, and crates come out as crates. There's only one, so franchises get a cardboard cut-out."
+      : isGuest(defs[sub]) && defs[sub].top ? `Your old company, in one tile. ${game.tier > 1 ? "What's put in loose comes out loose, and crates come out as crates. There's only one, so franchises get a cardboard cut-out." : "It makes what it made when you left it, out of what you eat now."}`
       : PARTS.sub.does;
     return `<div class="desk">
       <header><p>${FLOORS[builder.path.length - 1] || `${count(builder.path.length - 1)} floors down`}</p><h2>${def.name}</h2>${inside}</header>

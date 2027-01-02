@@ -31,7 +31,7 @@ const SCENES = {
   spin: { foes: [[0.9, -2, 9], [6.7, -1.6, 5]], end: 160, still: 76, hull: 0.9 },
   pull: { foes: [[7.5, 0.3, 30], [9.3, -2.3, 6], [10, 1.9, 6], [6.3, 2.4, 6], [11.2, -0.4, 6]], end: 160, still: 64 },
   twin: { foes: [[12, -2, 3], [12.4, -0.7, 3], [12.1, 0.7, 3], [12.5, 2, 3]], end: 120, still: 72 },
-  back: { end: 250, still: 146 },
+  back: { end: 218, still: 114 },
   winter: { foes: [[8.2, -1.7, 40], [10.3, 0.2, 40], [7.9, 1.9, 40], [12.2, -1.8, 40]], end: 210, still: 104 },
   mail: { foes: [[8.4, -1.2, 5], [10.4, 0.9, 5]], end: 130, still: 72 },
   unbox: { end: 190, still: 104 },
@@ -102,7 +102,7 @@ export class Demo {
     if (part === "mail") return { comes: [[wrap("fry", P), 0], [wrap("fry", P), 22]], posts: wrap("fry", P), at: [28, 50] };
     // What's dragged in should have something to meet.
     if (part === "pull") return { comes: [[wrap("fizz", P), 0]], fires: wrap("pull", wrap("fizz", P)), at: 40 };
-    if (part === "back") return { comes: [1, 2, 3, 4, 5, 6, 7].map((_, i) => [i === 6 ? wrap("fry", wrap("brand", P)) : P, i * 16]) };
+    if (part === "back") return { comes: [1, 2, 3, 4, 5].map((_, i) => [i === 4 ? wrap("fry", wrap("brand", P)) : P, i * 16]) };
     if (part === "winter") return { comes: [F, P, F, P].map((product, i) => [product, i * 20]), at: 68 };
     if (LAYERS[part]) return { comes: [[P, 0]], fires: wrap(part, P), at: 40 };
     if (part === "bundle") return { comes: [[P, 6], [F, 24]], fires: crate([P, F, P]), at: 64 };
@@ -257,8 +257,8 @@ export class Demo {
       if (t > 0 && t < 1) goods(product, from + t * (MACHINE - from), 0, part === "mail" ? 0.7 : 1.05);
       if (part === "back" && t >= 1) goods(product, MACHINE + (t - 1) * (MACHINE - from), 0);
       if (part === "winter" && i % 2 && t >= 1 && t < 1.95) goods(product, MACHINE + (t - 1) * (MACHINE - from), 0);
-      // The seventh is copied, and the copy goes over the top to where they all came from.
-      if (part === "back" && i === 6 && t >= 1) {
+      // The fifth is copied, and the copy goes over the top to where they all came from.
+      if (part === "back" && i === 4 && t >= 1) {
         const back = (age - start - 26) / 44;
         const again = (back - 1) * (44 / 26);
         if (back < 1) goods(product, (MACHINE + from) / 2 + (Math.cos(back * Math.PI) * (MACHINE - from)) / 2, -Math.sin(back * Math.PI) * 2.3);

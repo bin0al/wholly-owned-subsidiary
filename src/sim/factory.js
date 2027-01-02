@@ -396,7 +396,7 @@ export class Factory {
         else if (this.waited(cell, "turn", part) && env.sink(part.cut, slot.item)) [slot.item, cell.worked, this.spare] = [null, 10, 0];
         if (!slot.item) cell.turn = 0;
       } else if (part.back) {
-        // A copy of every seventh thing goes round again. If the front is full, the next one that finds room does.
+        // A copy of every fifth thing goes round again. If the front is full, the next one that finds room does.
         const { item } = slot;
         if (!this.send(cell, cell.d, item, env)) continue;
         slot.item = null;

@@ -19,6 +19,6 @@ export const STARTS = {
   // Its floor is the first one of your last run, as you left it.
   used: {
     name: "The Second-Hand Mower",
-    does: "The belts are where you left them last time. The machines were repossessed.",
+    does: "The belts are where you left them last time. Everything was repossessed but the Warranty Desk.",
   },
 };

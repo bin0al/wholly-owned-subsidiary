@@ -249,6 +249,15 @@ test("a save from every version so far still loads, and its company still runs",
   }
 });
 
+// A run that went nowhere, after moving a belt.
+function relaid(seed) {
+  const game = new Game(seed);
+  game.checkpoint("drive");
+  line(game.defs[1], [0, 2, 2], [0, 3, 3]);
+  game.checkpoint("dead");
+  return game;
+}
+
 // Somebody who has won everything there is to win.
 const veteran = () => ({ ...blankProgress(), parts: Object.keys(PARTS).filter((part) => PARTS[part].rival || PARTS[part].earned), starts: Object.keys(STARTS).filter((start) => start !== "mower" && start !== "used") });
 
@@ -366,15 +375,15 @@ test("the sorter comes with the first fold, and other machines to set out with a
   assert.ok(!first.builder.tray.includes("sort"));
   const far = new Game(12);
   far.checkpoint("dead");
-  assert.deepEqual(far.gained, ["used"], "any run at all leaves its first floor");
+  assert.deepEqual(far.gained, [], "the belts everyone starts with are nothing new");
+  assert.deepEqual(relaid(12).gained, ["used"], "but any run at all leaves the belts you laid in it");
   const all = new Game(13);
   all.checkpoint("picked");
-  assert.deepEqual(choices(open(JSON.stringify(all.progress))).sort(), Object.keys(STARTS).sort());
+  assert.deepEqual(choices(open(JSON.stringify(all.progress))).sort(), ["blower", "edger", "mower"]);
 });
 
 test("every machine to set out with works, and the choice is kept", () => {
-  const used = new Game(41);
-  used.checkpoint("dead");
+  const used = relaid(41);
   const progress = { ...used.progress, starts: ["edger", "blower", "used"] };
   const game = new Game(3, progress);
   const names = new Set();
@@ -401,6 +410,7 @@ test("the second-hand floor is the last first floor without its machines", () =>
   const game = new Game(41);
   const rng = createRng(4);
   for (let i = 0; i < 6; i++) game.setMode("drive"), game.levelUp(), game.choose(rng.int(3)), build(game, rng), game.resume();
+  line(game.defs[1], [0, 2, 2], [0, 3, 3]);
   game.checkpoint("dead");
   const { floor } = game.progress;
   game.defs[1].cells.forEach((cell, i) => {
@@ -420,16 +430,21 @@ test("a sorter sends each kind its own way, and what has nowhere to go goes on w
   assert.deepEqual(ids("two"), [null, ["F"], ["P", "S"], []]);
 });
 
-test("the returns desk sends a copy of every seventh thing round again", () => {
+test("the returns desk sends a copy of every fifth thing round again", () => {
   const defs = { 1: createDef("1", "Desk", 1), 2: createDef("2", "Around it", 2) };
   line(defs[1], [0, 0, 1], [1, 0, 1], [4, 0, 3], [3, 0, 3], [2, 0, 2], [2, 1, 2], [2, 2, 2, "back"], [2, 3, 2], [2, 4, 2]);
   const { fired, returned, spilled } = survey(defs, "1", 120);
   const rate = fired[2].reduce((sum, { rate }) => sum + rate, 0);
-  assert.ok(Math.abs(returned - rate / 7) < 0.02, `${returned} of ${rate}`);
+  assert.ok(Math.abs(returned - rate / PARTS.back.back) < 0.02, `${returned} of ${rate}`);
   assert.equal(spilled, 0);
-  // Even behind a machine that can't keep up, it finds a place in the queue.
   line(defs[1], [2, 1, 2, "fry"]);
-  assert.ok(survey(defs, "1", 120).fired[2].some(({ product }) => product.id === "fry(fry(P))"), "it gets another layer the second time");
+  const twice = new Set();
+  const busy = new Factory(defs, "1");
+  for (let i = 0; i < 4000; i++) {
+    if (i % 40 === 0) busy.feed(raw("P"), { spill() {} });
+    busy.tick({ dock: (side, lane, product) => twice.add(product.id), mail: () => true, sink: () => true, spill() {}, back: (product) => busy.takesBack(product) });
+  }
+  assert.ok(twice.has("fry(fry(P))"), "it gets another layer the second time");
   // However deep it is, it's the front of the hull that gets them.
   line(defs[2], [0, 0, 1], [1, 0, 1], [4, 0, 3], [3, 0, 3], [2, 0, 2], [2, 1, 0, "sub", "1"], [2, 2, 2], [2, 3, 2], [2, 4, 2]);
   assert.ok(survey(defs, "2", 60).returned > 0);
