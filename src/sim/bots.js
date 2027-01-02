@@ -107,7 +107,7 @@ export function build(game, rng) {
 // Firepower, and what's mended makes it last longer.
 function judge(game, report) {
   const fire = report.fired.flatMap((side) => side || []).reduce((sum, { product, rate }) => sum + product.price * rate, 0);
-  return (fire + 1) * (1 + 0.25 * Math.min(4, game.worth("repair", report.repair)));
+  return (fire + 1) * (1 + 0.25 * Math.min(4, game.worth("repair", report.repair))) * (1 + 0.5 * game.cold(report.winter));
 }
 
 // The way in to every different factory, as the tiles to open one after another.

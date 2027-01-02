@@ -3,7 +3,7 @@
 import { LAYERS, CORES } from "../data/parts.js";
 import { TICK } from "../data/tuning.js";
 import { raw, wrap, crate, unpack } from "../sim/product.js";
-import { shoot, stepShots, stepPatches, stepShops } from "../sim/shots.js";
+import { shoot, stepShots, stepPatches, stepShops, stepWells } from "../sim/shots.js";
 import { hashCreatures } from "../sim/creatures.js";
 import { feedSteadily, ration, survey } from "../sim/factory.js";
 import { guestOf, revive } from "../sim/company.js";
@@ -27,6 +27,12 @@ const SCENES = {
   ice: { foes: [[7.8, -0.95, 40], [7.9, 0.95, 40], [11.6, 0, 40]], end: 150, still: 72 },
   // The stall opens on the first one it hits, then serves the rest.
   shop: { foes: [[7.2, 0, 26], [9.4, -1.9, 5], [11.6, -0.2, 5], [9.2, 1.9, 5]], end: 190, still: 96 },
+  // Here the machine stands in for the hull, and something comes up from behind.
+  spin: { foes: [[0.9, -2, 9], [6.7, -1.6, 5]], end: 160, still: 76, hull: 0.9 },
+  pull: { foes: [[7.5, 0.3, 30], [9.3, -2.3, 6], [10, 1.9, 6], [6.3, 2.4, 6], [11.2, -0.4, 6]], end: 160, still: 64 },
+  twin: { foes: [[12, -2, 3], [12.4, -0.7, 3], [12.1, 0.7, 3], [12.5, 2, 3]], end: 120, still: 72 },
+  back: { end: 250, still: 146 },
+  winter: { foes: [[8.2, -1.7, 40], [10.3, 0.2, 40], [7.9, 1.9, 40], [12.2, -1.8, 40]], end: 210, still: 104 },
   mail: { foes: [[8.4, -1.2, 5], [10.4, 0.9, 5]], end: 130, still: 72 },
   unbox: { end: 190, still: 104 },
   bundle: { foes: [[7.8, 0, 7], [9.9, -1.7, 3], [11.4, 0, 3], [9.9, 1.7, 3]], end: 150, still: 86 },
@@ -94,6 +100,10 @@ export class Demo {
     }
     // Three floors down, and straight out of the side.
     if (part === "mail") return { comes: [[wrap("fry", P), 0], [wrap("fry", P), 22]], posts: wrap("fry", P), at: [28, 50] };
+    // What's dragged in should have something to meet.
+    if (part === "pull") return { comes: [[wrap("fizz", P), 0]], fires: wrap("pull", wrap("fizz", P)), at: 40 };
+    if (part === "back") return { comes: [1, 2, 3, 4, 5, 6, 7].map((_, i) => [i === 6 ? wrap("fry", wrap("brand", P)) : P, i * 16]) };
+    if (part === "winter") return { comes: [F, P, F, P].map((product, i) => [product, i * 20]), at: 68 };
     if (LAYERS[part]) return { comes: [[P, 0]], fires: wrap(part, P), at: 40 };
     if (part === "bundle") return { comes: [[P, 6], [F, 24]], fires: crate([P, F, P]), at: 64 };
     if (part === "sub") {
@@ -105,7 +115,8 @@ export class Demo {
   }
 
   reset() {
-    Object.assign(this, { age: 0, tier: 1, level: 1, nextId: 1, creatures: [], bulk: [], shots: [], patches: [], shops: [], rings: [], bits: [], trail: [], stamped: 0, full: 0.22 });
+    Object.assign(this, { age: 0, tier: 1, level: 1, nextId: 1, creatures: [], bulk: [], shots: [], patches: [], shops: [], wells: [], rings: [], bits: [], trail: [], stamped: 0, full: 0.22 });
+    if (this.scene.hull) Object.assign(this, { player: { x: MACHINE, y: 0 }, half: this.scene.hull });
     for (const [x, y, hp] of this.scene.foes || []) {
       const kind = { r: 0.62, hp, damage: 1, speed: 0, edible: [99, 1] };
       this.creatures.push({ id: this.nextId++, kind, x, y, r: kind.r, hp, kx: 0, ky: 0, lift: 0, slow: 0, flash: 0, frozen: 0, state: "walk" });
@@ -132,10 +143,15 @@ export class Demo {
     }
     if (script.posts && script.at.includes(age)) shoot(this, script.posts, HULL_EDGE, -0.3 + script.at.indexOf(age) * 0.6, script.at.indexOf(age) ? 0.12 : -0.18);
     if (script.fires && age === script.at) shoot(this, script.fires, MUZZLE, 0, 0);
+    if (this.part === "winter" && age === script.at) {
+      this.rings.push({ x: MACHINE, y: 0, r: 11, t: 20, ink: LAYERS.ice.ink });
+      for (const foe of this.creatures) foe.frozen = 1.7;
+    }
     if (age % 2) for (const { x, y, product } of this.shots) this.trail.push({ x, y, t: 70, ink: product.type === "layer" ? LAYERS[product.op].ink : product.type === "crate" ? 0x6e4c28 : CORES[product.kind].ink });
     this.hash = hashCreatures(this.creatures);
     stepShots(this);
     stepShops(this);
+    stepWells(this);
     stepPatches(this);
     for (const foe of this.creatures) {
       foe.x += foe.kx * TICK;
@@ -152,6 +168,7 @@ export class Demo {
   // The rules call these.
 
   emit(type, { x, y, op, mass }) {
+    if (type === "open" && LAYERS[op]?.open.pull) return;
     if (type !== "open") return;
     const layer = LAYERS[op];
     const r = layer ? (layer.open.blast?.radius || layer.open.freeze?.radius || 0.9) * mass ** 0.3 : 0.7;
@@ -188,7 +205,7 @@ export class Demo {
 
     if (this.part === "mail") this.paintFloors(g, X, Y, unit, line);
     this.paintBelt(g, X, Y, unit, this.part === "mail" ? 0.9 : -1, MACHINE);
-    const ahead = { mail: 4, dividend: 7.4, repair: 7.4, sub: WIDE + 1, unbox: WIDE + 1 }[this.part];
+    const ahead = { mail: 4, dividend: 7.4, repair: 7.4, winter: 6.3, back: WIDE + 1, sub: WIDE + 1, unbox: WIDE + 1 }[this.part];
     if (ahead) this.paintBelt(g, X, Y, unit, MACHINE, ahead, this.part === "dividend" && this.age > 45);
 
     for (const patch of this.patches) {
@@ -202,6 +219,17 @@ export class Demo {
       const out = (18 - t) * 0.09;
       g.fillStyle = ink;
       g.fillRect(X(x + Math.cos(a) * out), Y(y + Math.sin(a) * out), 0.2 * unit, 0.2 * unit);
+    }
+    for (const well of this.wells) {
+      const life = well.t / well.whole;
+      g.strokeStyle = css(LAYERS.pull.ink);
+      g.lineWidth = 0.16 * unit;
+      for (const lag of [0, 0.33, 0.66]) {
+        g.beginPath();
+        g.arc(X(well.x), Y(well.y), well.r * ((life + lag) % 1) * unit, 0, 7);
+        g.stroke();
+      }
+      goods(well.product, well.x, well.y);
     }
     for (const shop of this.shops) this.paintStall(g, shop, X, Y, unit, line, goods);
     for (const shot of this.shots) goods(shot.product, shot.x, shot.y, shot.power < 1 ? 0.75 : 1.05);
@@ -227,6 +255,15 @@ export class Demo {
       const t = (age - start) / 26;
       const from = part === "mail" ? 0.9 : -0.8;
       if (t > 0 && t < 1) goods(product, from + t * (MACHINE - from), 0, part === "mail" ? 0.7 : 1.05);
+      if (part === "back" && t >= 1) goods(product, MACHINE + (t - 1) * (MACHINE - from), 0);
+      if (part === "winter" && i % 2 && t >= 1 && t < 1.95) goods(product, MACHINE + (t - 1) * (MACHINE - from), 0);
+      // The seventh is copied, and the copy goes over the top to where they all came from.
+      if (part === "back" && i === 6 && t >= 1) {
+        const back = (age - start - 26) / 44;
+        const again = (back - 1) * (44 / 26);
+        if (back < 1) goods(product, (MACHINE + from) / 2 + (Math.cos(back * Math.PI) * (MACHINE - from)) / 2, -Math.sin(back * Math.PI) * 2.3);
+        else if (again < 1) goods(product, from + again * (MACHINE - from), 0);
+      }
       if (part === "mail" && t >= 1 && t < 1.55) goods(product, MACHINE + (t - 1) * 2, 0, 0.7); // the original goes on its way
       if (part === "dividend" && !i && t >= 1) goods(product, Math.min(5.3, MACHINE + (t - 1) * 2.4));
       // The desk takes one and lets the next one by.

@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { LAYERS, CORES } from "../data/parts.js";
 import { CREATURES } from "../data/creatures.js";
-import { ACQUIRED, CRATE, FOLD_SCALE, FOLD_TICKS, GRID, HILL, MOLE, NOTICE, REVIEW, SURGE } from "../data/tuning.js";
+import { ACQUIRED, CRATE, FOLD_SCALE, FOLD_TICKS, GRID, HILL, MOLE, NOTICE, REVIEW, SURGE, WINTER } from "../data/tuning.js";
 import { isEdible, canSwallow, isHidden } from "../sim/creatures.js";
 import { share } from "../sim/river.js";
 import { at } from "../sim/factory.js";
@@ -455,12 +455,22 @@ export class View {
         const wide = event.mass ** 0.3;
         if (LAYERS[event.op]) {
           const { ink, open } = LAYERS[event.op];
-          this.ring(event.x, event.y, (open.blast?.radius || open.freeze?.radius || 0.8) * wide, ink, open.blast ? 0.32 : 0.24);
+          this.ring(event.x, event.y, (open.blast?.radius || open.freeze?.radius || (open.pull ? 1.4 : 0.8)) * wide, ink, open.blast ? 0.32 : 0.24);
           this.burst(event.x, event.y, 0.5, ink, open.blast ? 12 : 5, open.blast ? 7 : 3.5, 0.15);
         } else if (event.op === "crate") this.burst(event.x, event.y, 0.5, [INK.carton, INK.board], 7, 4, 0.2);
         else if (event.hit) this.burst(event.x, event.y, 0.5, CORES[event.kind].ink, 3, 3, 0.11);
         break;
       }
+      case "double":
+        this.burst(event.x, event.y, 0.6, LAYERS[event.op].ink, 2, 2, 0.1);
+        break;
+      // The doors open, and it all comes out at once.
+      case "winter":
+        this.ring(event.x, event.y, WINTER.reach, LAYERS.ice.ink, 0.8);
+        this.ring(event.x, event.y, WINTER.reach * 0.6, INK.paper, 0.6);
+        for (let i = 0; i < 24; i++) this.burst(event.x + Math.cos(i * 2.4) * (3 + i * 0.6), event.y + Math.sin(i * 2.4) * (3 + i * 0.6), 2.5, [0xffffff, LAYERS.ice.ink], 4, 2.5, 0.2);
+        this.shake = Math.max(this.shake, 0.3);
+        break;
       case "spill":
         this.dump(event.product);
         break;
@@ -471,6 +481,9 @@ export class View {
         this.burst(x + Math.cos(a) * out, y + Math.sin(a) * out, 0.6, CORES[event.kind].ink, 3, 2, 0.13);
         break;
       }
+      case "chill":
+        this.burst(game.player.x, game.player.y, TRAY * game.half + 0.4, [0xffffff, LAYERS.ice.ink], 3, 1.6, 0.12);
+        break;
       case "mend":
       case "dividend":
         this.burst(game.player.x, game.player.y, TRAY * game.half + 0.4, event.type === "mend" ? [INK.hull, INK.paper] : [INK.black, INK.paper], 4, 1.6, 0.13);
@@ -902,6 +915,15 @@ export class View {
         fx.ring.add(pose(end.x, 0.09, end.y, 0, reach), INK.danger);
         if (Math.hypot(end.x - game.player.x, end.y - game.player.y) < game.half * 1.5 + reach) for (const wide of [reach, reach * t]) fx.ring.add(pose(end.x, game.half * 0.95, end.y, 0, wide), INK.danger);
       } else this.factory.swarms.tag.add(pose(end.x, 1.2 + Math.sin(this.time * 4) * 0.15, end.y, Math.PI / 2, 2));
+    }
+    // Closing in on the bargain.
+    for (const well of game.wells) {
+      const life = well.t / well.whole;
+      const room = this.room(well.x, well.y);
+      if (!room) continue;
+      fx.disc.add(pose(well.x, 0.04, well.y, 0, well.r * 0.2 * room), INK.black);
+      for (const lag of [0, 0.33, 0.66]) fx.ring.add(pose(well.x, 0.07, well.y, 0, well.r * room * Math.max(0.12, (life + lag) % 1)), LAYERS.pull.ink);
+      this.factory.drawProduct(well.product, world, well.x, 0.1, well.y, this.time * 6, 0.9 * room, 1);
     }
     for (const patch of game.patches) {
       const life = patch.t / patch.whole;

@@ -138,6 +138,9 @@ export class Sound {
         else if (event.op === "fun") for (const i of [0, 1, 2]) this.beep(700 + i * 160, 0.05, { type: "square", gain: 0.022, at: now + i * 0.035 });
         else if (event.op === "ice") this.beep(2600, 0.2, { gain: 0.04, to: 3400 }), this.noise(0.08, { pitch: 7000, gain: 0.05 });
         else if (event.op === "shop") this.beep(1568, 0.09, { type: "square", gain: 0.03 }), this.beep(2093, 0.3, { type: "square", gain: 0.03, at: now + 0.08 });
+        else if (event.op === "spin") this.beep(587, 0.1, { type: "triangle", gain: 0.06, to: 880 }), this.beep(1175, 0.16, { gain: 0.025, at: now + 0.06 });
+        else if (event.op === "pull") this.beep(520, 0.42, { type: "triangle", gain: 0.1, to: 70 }), this.noise(0.4, { pitch: 900, q: 2, gain: 0.05 });
+        else if (event.op === "twin") for (const i of [0, 1]) this.beep(1480, 0.045, { type: "square", gain: 0.02, at: now + i * 0.07 });
         else if (event.op === "crate") this.noise(0.1, { pitch: 260, q: 1.6, gain: 0.4 });
         break;
       case "mow":
@@ -157,6 +160,25 @@ export class Sound {
         break;
       case "gather":
         if (this.ready("gather", 0.05)) this.beep(note(79), 0.06, { gain: 0.06, to: note(86) });
+        break;
+      case "double":
+        if (this.ready("double", 0.07)) this.beep(1760, 0.03, { type: "square", gain: 0.012 });
+        break;
+      case "winter":
+        this.noise(1.1, { pitch: 6200, q: 0.4, gain: 0.16 });
+        for (const [i, pitch] of [96, 91, 88, 84].entries()) this.beep(note(pitch), 0.5, { gain: 0.05, at: now + i * 0.07 });
+        break;
+      case "banned":
+        this.beep(150, 0.16, { type: "square", gain: 0.16, to: 55 }), this.noise(0.12, { pitch: 500, gain: 0.35, type: "lowpass" });
+        break;
+      case "dealt":
+        this.noise(0.09, { pitch: 3200, q: 0.8, gain: 0.12 });
+        break;
+      case "unable":
+        this.beep(130, 0.12, { type: "square", gain: 0.05 });
+        break;
+      case "begin":
+        this.noise(0.06, { pitch: 1400, q: 1.5, gain: 0.16 }), this.beep(210, 0.08, { type: "square", gain: 0.05, to: 120 });
         break;
       case "mend":
         if (this.ready("mend", 0.12)) this.beep(520, 0.08, { type: "square", gain: 0.02, to: 780 });

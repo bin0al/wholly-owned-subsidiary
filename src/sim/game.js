@@ -1,19 +1,21 @@
 // One run of the game. Nothing here touches the browser: the view, the harness
 // and the bots all drive it through press, release, steer and tick.
 import { CREATURES } from "../data/creatures.js";
-import { CARD_PARTS, CORES, LAYERS, PARTS } from "../data/parts.js";
-import { ACQUIRED, CRATE, DOCK, FOLD_SCALE, FOLD_TICKS, GRID, GROWTH, HULL, IMPATIENCE, LEVELS, MEND, MOWN_GROWTH, NOTICE, PASSED, PAYOUT, POST, REVIEW, ROOTS, SCORES, SHOT, SURGE, TICK } from "../data/tuning.js";
+import { CARD_PARTS, CORES, EARNED_PARTS, LAYERS, PARTS } from "../data/parts.js";
+import { RIVALS } from "../data/rivals.js";
+import { STARTS } from "../data/starts.js";
+import { ACQUIRED, BANS, CRATE, DOCK, FOLD_SCALE, FOLD_TICKS, GRID, GROWTH, HULL, IMPATIENCE, LEVELS, MEND, MOWN_GROWTH, NOTICE, PASSED, PAYOUT, POST, REVIEW, ROOTS, SCORES, SHOT, SURGE, TICK, WINTER } from "../data/tuning.js";
 import { createRng } from "./rng.js";
 import { Ground, BARE, GRASS, FLOWER, BUSH, FENCE, ROOT, WATER } from "./ground.js";
 import { Factory, createDef, feedSteadily, ration, at, survey } from "./factory.js";
 import { Builder } from "./builder.js";
 import { describe, peel, raw } from "./product.js";
-import { change, isEdible, isTarget, runSpawns, stepBolts, stepCreatures, near, spawn } from "./creatures.js";
-import { shoot, stepPatches, stepShops, stepShots } from "./shots.js";
+import { change, isEdible, isFood, isHidden, isTarget, runSpawns, stepBolts, stepCreatures, near, spawn } from "./creatures.js";
+import { shoot, stepPatches, stepShops, stepShots, stepWells } from "./shots.js";
 import { River, share } from "./river.js";
 import { Review } from "./review.js";
 import { admit, guestOf, isGuest, pack, revive } from "./company.js";
-import { blankProgress, keep } from "./progress.js";
+import { allowance, blankProgress, choices, earn, keep } from "./progress.js";
 import { build, roam } from "./bots.js";
 
 const STEER = { up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0] };
@@ -49,6 +51,7 @@ export class Game {
     this.shots = [];
     this.patches = [];
     this.shops = [];
+    this.wells = []; // where everything nearby is being dragged to
     this.goods = [];
     this.bolts = [];
     this.bulk = []; // creatures too big for the buckets
@@ -67,6 +70,13 @@ export class Game {
     this.offer = null;
     this.hash = new Map();
     this.cards = [];
+    this.fresh = []; // the cards nobody here has seen before
+    this.bans = allowance(this.progress); // offers that can still be turned down for good
+    this.banned = new Set();
+    this.struck = null; // the one that's being stamped
+    this.gained = []; // what this run has earned for the next ones
+    this.frost = 0; // how much the winter sale has in stock
+    this.thaw = 0; // and when the next one may begin
     this.menu = 0;
     this.news = [];
     this.stats = blankStats();
@@ -83,17 +93,16 @@ export class Game {
     this.ground.clear(middle, middle, 2.6);
     this.ground.dirty = [];
 
-    this.defs = { 1: starterFactory("1", "The Mower", 1) };
-    this.topId = "1";
+    this.begin(this.progress.start);
     this.pool = {};
     this.guest = null; // a company from an earlier run that's on offer, or has been taken on
     this.seated = false; // whether it has
-    this.factory = new Factory(this.defs, this.topId);
     this.builder = null;
     this.env = {
       dock: (side, lane, product) => this.fire(side, lane, product),
       mail: (side, product) => this.post(side, product),
       sink: (kind, product) => this.cashIn(kind, product),
+      back: (product) => this.factory.takesBack(product),
       spill: (product) => {
         this.stats.spilledMass += product.mass;
         this.emit("spill", { product });
@@ -101,10 +110,27 @@ export class Game {
     };
   }
 
+  // What you set out with.
+  begin(start) {
+    if (!choices(this.progress).includes(start)) start = "mower";
+    this.start = start;
+    this.defs = { 1: starterFactory("1", STARTS[start].name, 1, start === "used" ? this.progress.floor : plan(STARTS[start].floor)) };
+    this.topId = "1";
+    this.factory = new Factory(this.defs, this.topId);
+  }
+
+  // For the next runs, and some of it for this one.
+  earn(...names) {
+    const [progress, news] = earn(this.progress, names);
+    if (!news.length) return;
+    this.progress = progress;
+    this.gained.push(...news);
+  }
+
   emit(type, data = {}) {
     const event = { type, tick: this.tick, ...data };
     this.events.push(event);
-    if (["open", "fire", "mow", "swallow", "trial", "spill", "gather", "mend", "dividend", "ponder"].includes(type)) return;
+    if (["open", "fire", "mow", "swallow", "trial", "spill", "gather", "mend", "dividend", "ponder", "double", "chill"].includes(type)) return;
     this.log.push(event);
     if (this.log.length > 30) this.log.shift();
   }
@@ -161,6 +187,13 @@ export class Game {
       return;
     }
     if (this.mode === "title") {
+      const all = choices(this.progress);
+      const way = { left: -1, right: 1 }[action];
+      if (way && all.length > 1) {
+        this.begin(all[(all.indexOf(this.start) + way + all.length) % all.length]);
+        this.progress = { ...this.progress, start: this.start };
+        this.emit("begin", { start: this.start });
+      }
       if (action === "place" || action === "factory") this.setMode("drive");
       return;
     }
@@ -168,6 +201,7 @@ export class Game {
       if (action === "left") this.menu = (this.menu + this.cards.length - 1) % this.cards.length;
       else if (action === "right") this.menu = (this.menu + 1) % this.cards.length;
       else if (action === "place") this.choose(this.menu);
+      else if (action === "remove") this.ban(this.menu);
       return;
     }
     if (this.mode === "paused") {
@@ -224,7 +258,7 @@ export class Game {
 
   openFactory(hand = "belt") {
     this.setMode("build");
-    this.builder = new Builder(this.defs, this.topId, this.pool);
+    this.builder = new Builder(this.defs, this.topId, this.pool, EARNED_PARTS.filter((part) => this.progress.parts.includes(part)));
     this.builder.hold(hand);
     if (hand !== "belt") {
       const spot = this.builder.suggest(hand);
@@ -237,6 +271,7 @@ export class Game {
       dock: (side, lane, product) => (this.emit("trial", { side, lane, product }), true),
       mail: (side, product) => (this.emit("trial", { side: side || 2, lane: this.posted++ % GRID, product, posted: true }), true),
       sink: () => true,
+      back: (product) => this.trial.takesBack(product),
       spill() {},
     };
   }
@@ -274,12 +309,20 @@ export class Game {
     this.setMode("drive");
   }
 
+  // Whether a part can turn up in this run.
+  known(part) {
+    const { from = 1, rival } = PARTS[part];
+    return from <= this.tier && (!rival || this.progress.parts.includes(part)) && !this.banned.has(part);
+  }
+
   deal() {
-    const known = (part) => (PARTS[part].from || 1) <= this.tier;
+    const known = (part) => this.known(part);
     const deck = CARD_PARTS.filter(known);
+    const franchise = `sub:${this.tier - 1}`;
     this.cards = [];
+    this.struck = null;
     // From the second size class on, one card may be a copy of something you folded.
-    if (this.tier > 1 && this.rng.next() < 0.55) this.cards.push(`sub:${this.tier - 1}`);
+    if (this.tier > 1 && this.rng.next() < 0.55 && !this.banned.has(franchise)) this.cards.push(franchise);
     while (this.cards.length < 3) {
       const part = this.rng.weighted(deck, (name) => PARTS[name].weight);
       deck.splice(deck.indexOf(part), 1);
@@ -288,14 +331,53 @@ export class Game {
     // The first card is always something you'll see in the air.
     if (!this.cards.some((part) => LAYERS[part])) this.cards[2] = this.rng.pick(Object.keys(LAYERS).filter(known));
     this.invite();
+    this.introduce();
     this.menu = 0;
+  }
+
+  // Whatever you've won turns up early in the next run, one at a time, so you don't have to wait to see what it is.
+  introduce() {
+    const { parts, shown } = this.progress;
+    const unseen = (part) => PARTS[part]?.rival && parts.includes(part) && !shown.includes(part);
+    const next = this.level > 2 && !this.cards.some(unseen) && parts.find((part) => unseen(part) && this.known(part));
+    if (next) {
+      let spot = this.rng.int(this.cards.length);
+      if (!LAYERS[next] && !this.cards.some((card, i) => i !== spot && LAYERS[card])) spot = (spot + 1) % this.cards.length;
+      this.cards[spot] = next;
+    }
+    this.fresh = this.cards.filter(unseen);
+    if (this.fresh.length) this.progress = { ...this.progress, shown: [...shown, ...this.fresh] };
+  }
+
+  // Turned down for the rest of the run. Something else takes its place once the stamp has dried.
+  ban(index) {
+    const part = this.cards[index];
+    if (this.mode !== "pick" || this.struck || !part) return;
+    if (!this.bans) return this.emit("unable");
+    this.bans--;
+    this.banned.add(part);
+    this.menu = index;
+    this.struck = { index, part, at: this.modeTicks };
+    this.stats.bans.push(part);
+    this.emit("banned", { part });
+  }
+
+  replace() {
+    const { index } = this.struck;
+    this.struck = null;
+    const others = this.cards.filter((_, i) => i !== index);
+    const flies = (part) => LAYERS[part];
+    const deck = CARD_PARTS.filter((part) => this.known(part) && !others.includes(part) && (others.some(flies) || flies(part)));
+    const part = this.rng.weighted(deck, (name) => PARTS[name].weight);
+    this.cards = this.cards.map((card, i) => (i === index ? part : card));
+    this.emit("dealt", { part });
   }
 
   // What you were last time applies for a place in what you are now: the newest company first, and one from longer ago
   // in each size class after that. There's room for one. It stands where you stood on somebody else's screen.
   invite() {
     const { companies } = this.progress;
-    if (!companies.length || this.seated || this.level !== 2) return;
+    if (!companies.length || this.seated || this.level !== 2 || this.banned.has("sub:g0")) return;
     this.guest = companies[Math.min(this.tier, companies.length) - 1];
     const { place } = this.guest;
     const flies = (part) => Boolean(LAYERS[part]);
@@ -305,7 +387,7 @@ export class Game {
 
   choose(index) {
     const part = this.cards[index];
-    if (this.mode !== "pick" || !part) return;
+    if (this.mode !== "pick" || !part || this.struck) return;
     this.pool[part] = (this.pool[part] || 0) + 1;
     if (guestOf(part)) this.employ(part);
     this.stats.picks.push(part);
@@ -394,8 +476,10 @@ export class Game {
     this.shots = [];
     this.patches = [];
     this.shops = [];
+    this.wells = [];
     this.bolts = [];
     this.tier++;
+    this.earn(this.tier === 2 ? "sort" : "edger");
     this.level = 1;
     this.hp = HULL.hp;
     this.meal = { F: 0, P: 0, S: 0 };
@@ -462,7 +546,7 @@ export class Game {
     this.level = 2;
     this.growth = 0;
     this.hp = HULL.hp;
-    Object.assign(this, { creatures: [], shots: [], patches: [], shops: [], goods: [], bolts: [], bulk: [], river: null, roots: new Map(), spawnClock: {}, docks: {}, posts: {}, push: null });
+    Object.assign(this, { creatures: [], shots: [], patches: [], shops: [], wells: [], goods: [], bolts: [], bulk: [], river: null, roots: new Map(), spawnClock: {}, docks: {}, posts: {}, push: null });
     this.meal = { F: 0, P: 0, S: 0 };
     this.ground = new Ground(1, this.seed + 77);
     this.ground.fence();
@@ -499,6 +583,7 @@ export class Game {
       this.goods = [];
       stepShots(this);
       stepShops(this);
+      stepWells(this);
       stepPatches(this);
       // Past the fence there's only paper.
       this.shots = this.shots.filter(({ x, y }) => this.ground.at(x, y) >= 0);
@@ -512,10 +597,18 @@ export class Game {
     return (this.mode === "picked" && this.modeTicks >= ACQUIRED.out) || (this.mode === "passed" && this.modeTicks >= PASSED);
   }
 
+  // Whoever lost to the one that was picked, you aside, is for sale.
+  leavings(chosen) {
+    return (this.review?.cards || []).filter((card) => RIVALS[card] && card !== chosen).map((card) => RIVALS[card].part);
+  }
+
   // Everything the closing report needs, before anything else can change it.
   close(ending, chosen = null) {
     const { stats, topId, tier, level, factory } = this;
     stats.bare = this.ground.bareShare();
+    const floor = strip(this.defs);
+    if (floor) this.progress = { ...this.progress, floor };
+    this.earn(...(floor ? ["used"] : []), ...this.leavings(chosen));
     this.record = { ending, chosen, stats, topId, tier, level, name: this.defs[topId].name };
     // One of each factory in the layout, outermost first, with the goods that were in it.
     const found = new Map();
@@ -646,6 +739,13 @@ export class Game {
       this.emit("mend", { amount: mended });
       return true;
     }
+    if (kind === "winter") {
+      if (this.tick < this.thaw) return false;
+      this.frost += value * 4 ** (1 - this.tier);
+      if (this.frost >= WINTER.full) this.winter();
+      else this.emit("chill");
+      return true;
+    }
     if (this.need === Infinity) return false; // nothing left to grow into
     // Past the limit it still takes what's stuck, so nothing jams. It just doesn't pay.
     const paid = Math.min(this.worth(kind, value), this.need * this.payable);
@@ -653,6 +753,24 @@ export class Game {
     if (paid) this.grow(paid);
     this.emit("dividend", { amount: value });
     return true;
+  }
+
+  // How close to all it can do a winter sale is, on so much a second.
+  cold(rate) {
+    return Math.min(1, (rate * 4 ** (1 - this.tier) * WINTER.every) / WINTER.full);
+  }
+
+  // Everything outside, except for what ends a size class.
+  winter() {
+    this.frost = 0;
+    this.thaw = this.tick + WINTER.every * 60;
+    const { x, y } = this.player;
+    for (const creature of this.creatures) {
+      if (creature.boss || isHidden(creature) || isFood(this, creature) || Math.hypot(creature.x - x, creature.y - y) > WINTER.reach + creature.r) continue;
+      creature.frozen = Math.max(creature.frozen, WINTER.seconds);
+      creature.lift = 0;
+    }
+    this.emit("winter", { x, y });
   }
 
   // Eating
@@ -823,6 +941,7 @@ export class Game {
       return;
     }
     if (this.mode === "build") return this.runTrial();
+    if (this.mode === "pick" && this.struck && this.modeTicks - this.struck.at >= BANS.stamp) return this.replace();
     if (this.mode === "won" || this.mode === "dead") return this.runShows();
     if (this.mode === "picked") return this.own();
     if (!this.driving) return;
@@ -844,11 +963,13 @@ export class Game {
     }
     stepShots(this);
     stepShops(this);
+    stepWells(this);
     stepPatches(this);
     stepBolts(this);
     this.factory.tick(this.env);
     if (mode === "noticed" && this.modeTicks >= NOTICE) {
       this.review = new Review(this);
+      this.earn("blower");
       this.setMode("review");
     } else if (mode === "review") {
       this.review.step(this);
@@ -1013,7 +1134,7 @@ export class Game {
         survey(this.defs, this.topId, 20).fired.forEach((goods, side) => goods?.length && this.sold.push({ side, product: goods.reduce((a, b) => (b.rate > a.rate ? b : a)).product, tick: this.tick }));
         this.river.serve(this), this.river.drain(this);
       },
-      review: () => (places.noticed(), (this.review = new Review(this)), this.setMode("review")),
+      review: () => (places.noticed(), (this.review = new Review(this)), this.earn("blower"), this.setMode("review")),
       picked: () => (places.review(), (this.review.taken = this.review.you), this.conclude()),
       passed: () => (places.review(), (this.review.taken = (this.review.you + 1) % 3), this.conclude()),
       dead: () => (this.setMode("drive"), this.hurt(1000, "Goose")),
@@ -1065,7 +1186,11 @@ export class Game {
       goods: this.goods.length,
       patches: this.patches.length,
       spareParts: { ...this.pool },
-      kept: { companies: this.progress.companies.map(({ name, factories }) => ({ name, factories })) },
+      startedAs: this.start,
+      turnedDown: [...this.banned],
+      canTurnDown: this.bans,
+      kept: { companies: this.progress.companies.map(({ name, factories }) => ({ name, factories })), parts: this.progress.parts, starts: choices(this.progress) },
+      gained: this.gained,
       subsidiaries: this.generations(),
       stats: { ...stats, fired: Object.fromEntries(Object.values(stats.fired).map(({ product, count }) => [product.id, count])) },
       events: this.log.slice(-15),
@@ -1076,7 +1201,7 @@ export class Game {
         taken: review.taken === null ? null : review.cards[review.taken],
       };
     if (record) state.report = { ending: record.ending, chosen: record.chosen, company: record.name, factoriesShown: this.shows.map(({ factory, copies }) => ({ name: factory.def.name, copies, ticks: factory.ticks })), readyToTurnThePage: this.settled, highlighted: ["dead", "won"].includes(this.mode) ? ["Incorporate again", "Keep a copy"][this.menu] : undefined };
-    if (this.mode === "pick") state.cards = this.cards.map((part, i) => ({ part, highlighted: i === this.menu }));
+    if (this.mode === "pick") state.cards = this.cards.map((part, i) => ({ part, highlighted: i === this.menu, ...(this.fresh.includes(part) && { new: true }), ...(this.struck?.index === i && { stamped: true }) }));
     if (builder && this.mode === "build")
       state.factory = {
         looking: builder.def.name,
@@ -1096,13 +1221,23 @@ export function gridText(def) {
   return rows;
 }
 
-const blankStats = () => ({ eaten: {}, fired: {}, shots: 0, spilledMass: 0, swallowedMass: 0, hurt: {}, ticks: 0, picks: [], offers: [], bare: 0 });
+const blankStats = () => ({ eaten: {}, fired: {}, shots: 0, spilledMass: 0, swallowedMass: 0, hurt: {}, ticks: 0, picks: [], offers: [], bans: [], bare: 0 });
 
-function starterFactory(id, name, tier) {
-  const def = createDef(id, name, tier);
-  const lay = (x, y, d, part = "belt") => (def.cells[at(x, y)] = { part, d });
-  lay(0, 0, 2), lay(0, 1, 2), lay(0, 2, 3);
-  lay(2, 0, 2), lay(2, 1, 2), lay(2, 2, 1), lay(3, 2, 1), lay(4, 2, 1);
-  lay(4, 0, 2), lay(4, 1, 2, "repair");
-  return def;
+// A floor as it's drawn in the list of starting machines.
+const plan = (rows) => rows.flatMap((row) => row.split(" ").map((cell) => (cell === "." ? null : { part: cell.slice(0, -1) || "belt", d: "^>v<".indexOf(cell.at(-1)) })));
+
+function starterFactory(id, name, tier, cells = plan(STARTS.mower.floor)) {
+  return { ...createDef(id, name, tier), cells: cells.map((cell) => cell && { ...cell }) };
+}
+
+// A first floor with the machines taken out, all but one desk. Whoever bought them left the belts.
+function strip(defs) {
+  const { cells } = defs[1];
+  const desk = cells.findIndex((cell) => cell?.part === "repair");
+  const floor = cells.map((cell, i) => cell && { part: PARTS[cell.part].free || i === desk ? cell.part : "belt", d: cell.part === "sub" ? (cell.d + 2) % 4 : cell.d });
+  const spot = [at(4, 0), at(2, 0), at(0, 0)].find((i) => floor[i]?.part === "belt");
+  if (desk < 0 && spot !== undefined) floor[spot].part = "repair";
+  // It has to be worth setting out with.
+  const { fired, repair } = survey({ 1: { ...defs[1], cells: floor } }, "1", 20);
+  return fired.some((goods) => goods?.length) && repair ? floor : null;
 }

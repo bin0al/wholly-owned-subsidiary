@@ -133,6 +133,48 @@ const GLYPHS = {
       g.fillRect(-30 + i * 12, -25, 12, 26);
     }
   },
+  spin(g) {
+    circle(g, 23, "#f4ecd9", -2, 0);
+    circle(g, 20, css(LAYERS.spin.ink), 9, -5);
+    circle(g, 5, "#f4ecd9", 20, -18);
+  },
+  pull(g) {
+    circle(g, 11, "#1c1a1f");
+    for (let i = 0; i < 4; i++) arrow(g, Math.cos(i * 1.571 + 0.785) * 29, Math.sin(i * 1.571 + 0.785) * 29, i * 1.571 + 0.785 + Math.PI, 12, "#1c1a1f");
+  },
+  twin(g) {
+    for (const [x, y] of [[7, 9], [-7, -9]]) {
+      g.fillStyle = "#f4ecd9";
+      g.strokeStyle = "#1c1a1f";
+      g.lineWidth = 4;
+      g.fillRect(x - 21, y - 13, 42, 26);
+      g.strokeRect(x - 21, y - 13, 42, 26);
+      g.fillStyle = "#1c1a1f";
+      for (const dash of [-8, 0, 8]) g.fillRect(x + 7, y + dash - 2, 4, 5);
+    }
+  },
+  back(g) {
+    g.strokeStyle = "#1c1a1f";
+    g.lineWidth = 9;
+    g.beginPath();
+    g.arc(4, 0, 17, -Math.PI / 2, Math.PI / 2);
+    g.lineTo(-22, 17);
+    g.moveTo(4, -17);
+    g.lineTo(-10, -17);
+    g.stroke();
+    arrow(g, -18, -17, Math.PI, 17, "#1c1a1f");
+  },
+  // Everything must go.
+  winter(g) {
+    const ink = "#3d8fb0";
+    bars(g, 1, 62, 9, ink, -0.95);
+    for (const s of [-1, 1]) circle(g, 12, ink, s * 17, s * 15), circle(g, 5, css(PARTS.winter.ink), s * 17, s * 15);
+  },
+  // Each arrow in the colour of what it's for.
+  sort(g) {
+    square(g, 80, 0x565d6b);
+    for (const [kind, x, y, turn] of [["P", 23, 0, 0], ["F", -3, -23, -Math.PI / 2], ["S", -3, 23, Math.PI / 2]]) arrow(g, x, y, turn, 20, css(CORES[kind].ink));
+  },
   unbox(g) {
     g.fillStyle = "#6e4c28";
     g.fillRect(-22, -8, 26, 30);
@@ -185,6 +227,17 @@ function tile(g, wall, front) {
   g.fillRect(-24, -40, 48, 8);
 }
 
+// A machine to set out with, from above.
+export function paintHull(g) {
+  g.lineWidth = 4;
+  g.strokeStyle = "#1c1a1f";
+  for (const [x, y, w, h, ink] of [[-32, -40, 64, 16, "#f4ecd9"], [-27, -24, 54, 62, "#2b49d6"], [-19, -16, 38, 46, "#c9cdd6"]]) {
+    g.fillStyle = ink;
+    g.fillRect(x, y, w, h);
+    g.strokeRect(x, y, w, h);
+  }
+}
+
 function circle(g, r, ink, x = 0, y = 0) {
   g.fillStyle = ink;
   g.beginPath();
@@ -208,7 +261,7 @@ export const partIcon = (hand) => {
 };
 
 function drawPart(g, part) {
-  if (!["belt", "split", "bridge", "sub", "guest"].includes(part)) square(g, 82, PARTS[part].ink, 4);
+  if (!["belt", "split", "bridge", "sort", "sub", "guest"].includes(part)) square(g, 82, PARTS[part].ink, 4);
   GLYPHS[part](g);
 }
 

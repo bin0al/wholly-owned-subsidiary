@@ -701,9 +701,11 @@ test("every card's demonstration shows something happening", () => {
       struck = Math.max(struck, start.length - demo.creatures.filter((foe, n) => foe.hp === start[n]).length);
       frozen ||= demo.creatures.some((foe) => foe.frozen > 0);
     }
-    if (start.length) assert.ok(struck >= 2, `${hand} touched ${struck}`);
+    if (hand === "winter") assert.ok(demo.scene.foes.length > 2);
+    else if (start.length) assert.ok(struck >= 2, `${hand} touched ${struck}`);
+    else if (hand === "back") assert.equal(demo.script.comes.length, PARTS.back.back);
     else assert.ok(demo.script.sends || demo.script.unpacks?.length > 1 || demo.full > 0.5, hand);
-    assert.equal(frozen, hand === "ice", hand);
+    assert.equal(frozen, ["ice", "winter"].includes(hand), hand);
   }
 });
 

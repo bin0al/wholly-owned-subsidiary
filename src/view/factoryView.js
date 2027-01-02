@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { CORES, LAYERS, PARTS, KINDS } from "../data/parts.js";
 import { GRID } from "../data/tuning.js";
-import { opposite, exits } from "../sim/factory.js";
+import { bound, opposite } from "../sim/factory.js";
 import { peel, unpack } from "../sim/product.js";
 import { INK, Swarm, within } from "./ink.js";
 import { along } from "./along.js";
@@ -183,7 +183,7 @@ export class FactoryView {
         continue;
       }
       // In from one side to the middle, out through the other.
-      const side = t < 0.5 ? slot.from : cell.part === "bridge" ? opposite(slot.from) : cell.part === "split" ? exits(cell)[cell.turn] : cell.d;
+      const side = t < 0.5 ? slot.from : bound(cell, slot);
       const far = Math.abs(t - 0.5) * 0.98;
       const lift = cell.part === "bridge" && slot.from % 2 ? 0.24 : 0.08;
       this.drawProduct(slot.item, matrix, x + Math.cos(side * QUARTER) * far, lift, z + Math.sin(side * QUARTER) * far, 0, 0.62, depth);

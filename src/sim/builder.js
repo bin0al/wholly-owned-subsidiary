@@ -5,9 +5,12 @@ import { GRID } from "../data/tuning.js";
 import { at, DX, DY, opposite, exits, takesFrom, openingsOf, survey, unique } from "./factory.js";
 import { appoint, isGuest } from "./company.js";
 
+const isFree = (hand) => Boolean(PARTS[hand]?.free);
+
 export class Builder {
-  constructor(defs, topId, pool) {
+  constructor(defs, topId, pool, earned = []) {
     this.defs = defs;
+    this.free = [...FREE_PARTS, ...earned]; // as many as you like of these
     this.pool = pool; // spare parts: { fry: 1, "sub:1": 1 }
     this.path = [topId]; // which factory we're looking at, outermost first
     this.trail = []; // the tile each one after the first was opened from
@@ -30,11 +33,11 @@ export class Builder {
 
   // Free parts first, then whatever's spare.
   get tray() {
-    return [...FREE_PARTS, ...Object.keys(this.pool).filter((part) => this.pool[part] > 0).sort()];
+    return [...this.free, ...Object.keys(this.pool).filter((part) => this.pool[part] > 0).sort()];
   }
 
   count(part) {
-    return FREE_PARTS.includes(part) ? Infinity : this.pool[part] || 0;
+    return isFree(part) ? Infinity : this.pool[part] || 0;
   }
 
   // A factory can't go anywhere inside itself. Otherwise it could own itself.
@@ -67,7 +70,7 @@ export class Builder {
   }
 
   refresh() {
-    this.report = survey(this.defs, this.path[this.path.length - 1], 24, { tier: this.tier, copy: this.copied });
+    this.report = survey(this.defs, this.path[this.path.length - 1], 24, { tier: this.tier, copy: this.copied, hull: this.path.length === 1 });
   }
 
   setCursor(x, y) {
@@ -187,7 +190,7 @@ export class Builder {
   put(hand, d) {
     if (!this.count(hand) || !this.fits(hand)) return false;
     this.take();
-    if (!FREE_PARTS.includes(hand)) {
+    if (!isFree(hand)) {
       this.pool[hand]--;
       if (!this.pool[hand] && this.hand === hand) this.hand = "belt";
     }
@@ -214,7 +217,7 @@ export class Builder {
     if (!cell) return null;
     const part = cell.part === "sub" ? `sub:${cell.sub}` : cell.part;
     this.def.cells[at(this.x, this.y)] = null;
-    if (!FREE_PARTS.includes(part)) this.pool[part] = (this.pool[part] || 0) + 1;
+    if (!isFree(part)) this.pool[part] = (this.pool[part] || 0) + 1;
     return part;
   }
 
@@ -225,7 +228,7 @@ export class Builder {
     const was = this.running();
     const part = this.take();
     if (!part) return;
-    if (!FREE_PARTS.includes(part)) {
+    if (!isFree(part)) {
       this.hand = part;
       const back = opposite(cell.d);
       const on = cell.part === "sub" ? [back, ...was.outs].find((d) => was.outs.includes(d) && factory.leads(was, d)) ?? back : cell.d;

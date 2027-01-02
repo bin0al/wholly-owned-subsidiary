@@ -83,6 +83,9 @@ export const CHUTE = { cap: 7, stuck: 60 };
 export const MEND = { most: 4, saved: 5 };
 // The same goes for growth from the shareholders, as a share of the level. A folded factory gets stuck sixteen times faster.
 export const PAYOUT = { most: 0.018, saved: 0.09 };
+// The Winter Sale: how much it takes, how long everything stays frozen, how far out, and the least time from one to the
+// next. A quarter of the time at most, like the real one.
+export const WINTER = { full: 14, seconds: 2.6, reach: 19, every: 12 };
 export const SCORES = { heal: 1.5, dividend: 0.75, wrap: 1.5, crate: 1.1 };
 
 // The end of a run. NOTICE and PASSED are ticks, and so are the numbers in ACQUIRED: how long the
@@ -93,4 +96,6 @@ export const ACQUIRED = { still: 210, out: 660 };
 // How something else chooses a card. Seconds, except `after` in ticks. You're dealt first and on your own, and it only
 // starts looking after `open`. `memory` is how
 // long what you turned out goes on counting. `full` is how long it looks at a card before taking it, when that card is at par.
+// Turning an offer down for good: how many every run has, how many machines won for one more, and how long the stamp takes to dry, in ticks.
+export const BANS = { first: 1, each: 3, stamp: 38 };
 export const REVIEW = { open: 3, read: 1.8, think: 0.3, step: 0.22, doubt: 1.4, sure: 0.68, sway: 1.15, full: 9, slowest: 0.5, fastest: 1.5, memory: 3.5, after: 90 };

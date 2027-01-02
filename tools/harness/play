@@ -2,7 +2,8 @@
 // Lets an agent play the game. See the game-playtest skill for the contract.
 //   play start [--seed N] [--pad]      play do STEP...      play stop
 //   play reload     closes the page and opens it again, with whatever the browser kept
-//   play state      play goto NAME     play sim --bot NAME --runs N [--seed N] [--always PART] [--never PART]
+//   play state      play goto NAME     play sim --bot NAME --runs N [--seed N] [--always PART] [--never PART] [--progress FILE]
+//                   FILE is a save, such as the ones in tests/saves. PART can also be company, for the one in it.
 //   play drive FRAMES      lets a bot play on from here, building as it goes
 //   play smoke [URL]       the page as a player gets it: real time, sound on, no hooks
 //   play busy [PLACE...]   finds the most crowded seconds after each checkpoint, plays them in real time at 1920x1080 and times every frame
@@ -87,7 +88,7 @@ const commands = {
     const { CARD_PARTS } = await import("../../src/data/parts.js");
     for (const name of ["always", "never"]) {
       const part = flag(name);
-      if (part && !CARD_PARTS.includes(part) && !/^sub:\d$/.test(part)) fail(`No part "${part}". There are: ${CARD_PARTS.join(", ")}, sub:1`);
+      if (part && !CARD_PARTS.includes(part) && !/^sub:\d$|^company$/.test(part)) fail(`No part "${part}". There are: ${CARD_PARTS.join(", ")}, sub:1, company`);
     }
     const first = Number(flag("seed", 1));
     const seeds = Array.from({ length: runs }, (_, i) => first + i);
@@ -96,7 +97,7 @@ const commands = {
     const results = [];
     await Promise.all(
       Array.from({ length: crew }, (_, i) => new Promise((done, stop) => {
-        const worker = new Worker(new URL("./simWorker.mjs", import.meta.url), { workerData: { bot: flag("bot", "mower"), taste: { always: flag("always"), never: flag("never") }, seeds: seeds.filter((_, at) => at % crew === i) } });
+        const worker = new Worker(new URL("./simWorker.mjs", import.meta.url), { workerData: { bot: flag("bot", "mower"), progress: flag("progress") && readFileSync(flag("progress"), "utf8"), taste: { always: flag("always"), never: flag("never") }, seeds: seeds.filter((_, at) => at % crew === i) } });
         worker.on("message", (result) => results.push(result));
         worker.on("error", stop);
         worker.on("exit", done);

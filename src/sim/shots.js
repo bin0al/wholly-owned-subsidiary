@@ -11,7 +11,7 @@ const wide = (mass) => mass ** 0.3; // effects grow with what's inside, but gent
 export function shoot(game, product, x, y, angle, { power = 1, reach = 1, skip = 0, depth = 0 } = {}) {
   if (game.shots.length >= MOST) return;
   const layer = product.type === "layer" ? LAYERS[product.op] : null;
-  game.shots.push({
+  const shot = {
     id: game.nextId++,
     product,
     x,
@@ -24,7 +24,9 @@ export function shoot(game, product, x, y, angle, { power = 1, reach = 1, skip =
     skipFor: skip ? 6 : 0,
     depth,
     age: 0,
-  });
+  };
+  game.shots.push(shot);
+  return shot;
 }
 
 export function stepShots(game) {
@@ -34,11 +36,14 @@ export function stepShots(game) {
     const shot = shots[i];
     const { product } = shot;
     shot.age++;
-    const home = product.type === "layer" && LAYERS[product.op].flight?.home;
-    if (home) steer(game, shot, home);
+    const flight = product.type === "layer" && LAYERS[product.op].flight;
+    if (flight && flight.home) steer(game, shot, flight.home);
     const step = SHOT.speed * TICK;
-    shot.x += shot.dx * step;
-    shot.y += shot.dy * step;
+    if (flight && flight.orbit) circle(game, shot, flight.orbit, step);
+    else {
+      shot.x += shot.dx * step;
+      shot.y += shot.dy * step;
+    }
     shot.left -= step;
     if (shot.skipFor > 0 && --shot.skipFor === 0) shot.skip = 0;
     const hit = strike(game, shot);
@@ -49,9 +54,45 @@ export function stepShots(game) {
     if (hit || shot.left <= 0) {
       open(game, shot, hit);
       shot.gone = true;
-    }
+    } else if (flight && flight.double) double(game, shot, flight.double, step);
   }
   game.shots = shots.filter((shot) => !shot.gone);
+}
+
+// Round whatever it came out of: the hull, which moves, or the place where it was unpacked.
+function circle(game, shot, { hull, out }, step) {
+  const home = !shot.depth && game.half;
+  const hub = home ? game.player : (shot.hub ??= { x: shot.x, y: shot.y });
+  if (shot.far === undefined) {
+    const [dx, dy] = [shot.x - hub.x, shot.y - hub.y];
+    shot.far = Math.hypot(dx, dy);
+    shot.at = shot.far > 0.01 ? Math.atan2(dy, dx) : Math.atan2(shot.dy, shot.dx);
+    shot.way = dx * shot.dy - dy * shot.dx < 0 ? -1 : 1; // the way it was turning anyway
+  }
+  const want = home ? game.half + hull : out;
+  shot.far += Math.max(-step, Math.min(step, want - shot.far)) * 0.5;
+  shot.at += (shot.way * step) / Math.max(1, shot.far);
+  const [cos, sin] = [Math.cos(shot.at), Math.sin(shot.at)];
+  shot.x = hub.x + cos * shot.far;
+  shot.y = hub.y + sin * shot.far;
+  shot.dx = -sin * shot.way;
+  shot.dy = cos * shot.way;
+}
+
+// One becomes two, side by side, and both go on doing it.
+function double(game, shot, { every, most, spread, damage }, step) {
+  shot.flown = (shot.flown || 0) + step;
+  if (shot.flown < every || (shot.times || 0) >= most) return;
+  const angle = Math.atan2(shot.dy, shot.dx);
+  const other = shoot(game, shot.product, shot.x, shot.y, angle + spread / 2, { power: shot.power * damage, skip: shot.skip, depth: shot.depth });
+  if (!other) return; // the sky is full
+  shot.dx = Math.cos(angle - spread / 2);
+  shot.dy = Math.sin(angle - spread / 2);
+  shot.power *= damage;
+  shot.flown = 0;
+  shot.times = (shot.times || 0) + 1;
+  Object.assign(other, { left: shot.left, times: shot.times, age: shot.age });
+  game.emit("double", { x: shot.x, y: shot.y, op: shot.product.op });
 }
 
 function strike(game, shot) {
@@ -116,6 +157,12 @@ function open(game, shot, target) {
     game.shops.push({ id: game.nextId++, x, y, stock: [...(unpack(product.inner) || [product.inner])], every, reach, t: seconds, wait: 0.12, power: shot.power, depth: shot.depth + 1, kind: product.kind, a: angle });
     return;
   }
+  if (effect.pull) {
+    const { radius, seconds } = effect.pull;
+    if (game.wells.length >= 40) sink(game, game.wells.shift());
+    game.wells.push({ x, y, r: radius * size, t: seconds, whole: seconds, product: product.inner, angle, power: shot.power, depth: shot.depth + 1 });
+    return;
+  }
   if (effect.split) {
     const { count, spread, damage } = effect.split;
     for (let i = 0; i < count; i++) shoot(game, product.inner, x, y, angle + (i - (count - 1) / 2) * spread, { ...next, power: shot.power * damage });
@@ -168,6 +215,28 @@ export function stepPatches(game) {
   }
   game.patches = game.patches.filter((patch) => patch.t > 0);
 }
+
+// Everything in reach is on its way to the middle, and then what was inside opens there.
+export function stepWells(game) {
+  const { speed } = LAYERS.pull.open.pull;
+  for (const well of game.wells) {
+    well.t -= TICK;
+    for (const creature of near(game, well.x, well.y, well.r + 1)) {
+      if (creature.boss || creature.flow || creature.kind.bulk || !isTarget(game, creature)) continue;
+      const [dx, dy] = [well.x - creature.x, well.y - creature.y];
+      const far = Math.hypot(dx, dy);
+      if (far > well.r + creature.r) continue;
+      // Gently at the end, so they arrive instead of flying past.
+      const pace = Math.min(speed, far * 7) / Math.max(0.1, far);
+      creature.kx = dx * pace;
+      creature.ky = dy * pace;
+    }
+    if (well.t <= 0) sink(game, well);
+  }
+  game.wells = game.wells.filter((well) => well.t > 0);
+}
+
+const sink = (game, { x, y, product, angle, power, depth }) => shoot(game, product, x, y, angle, { power, depth, reach: 0.55 });
 
 // Stalls sell what they were stocked with, one thing at a time, to whoever's nearest.
 export function stepShops(game) {

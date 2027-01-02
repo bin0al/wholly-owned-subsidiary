@@ -234,6 +234,13 @@ export const parts = {
   fun: body(LAYERS.fun.ink, piece(box(0.6, 0.09, 0.12), black, { at: [-0.06, 0.59, 0], turn: [0, 0.78, 0] }), piece(box(0.6, 0.09, 0.12), black, { at: [-0.06, 0.59, 0], turn: [0, -0.78, 0] })),
   ice: body(LAYERS.ice.ink, ...[0, 1, 2].map((i) => piece(box(0.58, 0.09, 0.09), 0x3d8fb0, { at: [-0.06, 0.59, 0], turn: [0, (i * Math.PI) / 3, 0] }))),
   shop: body(LAYERS.shop.ink, ...awning(0.62, 0.5)),
+  // A little turntable, with something on it.
+  spin: body(LAYERS.spin.ink, piece(tube(0.3, 0.3, 0.06, 14), paper, { at: [-0.06, 0.57, 0] }), piece(tube(0.25, 0.25, 0.08, 14), LAYERS.spin.ink, { at: [0.03, 0.575, 0.06] }), piece(box(0.13, 0.2, 0.13), paper, { at: [0.12, 0.68, 0.18], turn: [0, 0.5, 0] })),
+  pull: body(LAYERS.pull.ink, piece(tube(0.13, 0.13, 0.14, 10), black, { at: [-0.06, 0.59, 0] }), ...[0, 1, 2, 3].map((i) => piece(tube(0.13, 0.13, 0.08, 3), black, { at: [-0.06 + Math.cos(i * 1.571 + 0.785) * 0.33, 0.57, Math.sin(i * 1.571 + 0.785) * 0.33], turn: [0, -(i * 1.571 + 0.785) - Math.PI / 2, 0] }))),
+  twin: body(LAYERS.twin.ink, ...[-1, 1].map((s) => piece(box(0.3, 0.05, 0.44), paper, { at: [-0.06 + s * 0.1, 0.57 + (s + 1) * 0.03, s * 0.08] })), ...[-0.12, 0, 0.12].map((z) => piece(box(0.05, 0.03, 0.05), black, { at: [0.04, 0.66, 0.08 + z] }))),
+  back: body(0x8e97a6, piece(box(0.1, 0.07, 0.4), black, { at: [0.12, 0.57, 0] }), ...[-1, 1].map((s) => piece(box(0.36, 0.07, 0.1), black, { at: [-0.04, 0.57, s * 0.16] })), piece(tube(0.17, 0.17, 0.08, 3), black, { at: [-0.26, 0.58, -0.16], turn: [0, -Math.PI / 2, 0] })),
+  winter: body(PARTS.winter.ink, piece(box(0.62, 0.08, 0.09), 0x3d8fb0, { at: [-0.06, 0.58, 0], turn: [0, 0.95, 0] }), ...[-1, 1].map((s) => piece(tube(0.12, 0.12, 0.1, 10), 0x3d8fb0, { at: [-0.06 + s * 0.17, 0.58, s * 0.17] }))),
+  sort: () => shape([piece(box(0.94, 0.1, 0.94), steelDark, { at: [0, 0.05, 0] }), piece(tube(0.24, 0.24, 0.1, 6), paper, { at: [-0.02, 0.13, 0] }), arrow(CORES.P.ink, [0.34, 0.14, 0], 1.3), ...[["F", -1], ["S", 1]].map(([kind, s]) => piece(cone(0.17, 0.26, 3), CORES[kind].ink, { at: [0, 0.14, s * 0.34], turn: [s * (Math.PI / 2), 0, 0] }))]),
   unbox: body(0xe3c793, piece(box(0.5, 0.2, 0.5), carton, { at: [-0.06, 0.62, 0] }), piece(box(0.4, 0.02, 0.4), black, { at: [-0.06, 0.725, 0] }), ...[-1, 1].flatMap((s) => [piece(box(0.46, 0.03, 0.2), board, { at: [-0.06, 0.74, s * 0.33], turn: [s * -0.5, 0, 0] }), piece(box(0.2, 0.03, 0.46), board, { at: [-0.06 + s * 0.33, 0.74, 0], turn: [0, 0, s * 0.5] })])),
   // A letter box, with a letter in it.
   mail: body(paper, piece(box(0.5, 0.1, 0.66), hull, { at: [-0.08, 0.58, 0] }), piece(box(0.12, 0.03, 0.5), black, { at: [0.02, 0.635, 0] }), piece(box(0.1, 0.24, 0.38), paper, { at: [0.02, 0.7, 0] })),

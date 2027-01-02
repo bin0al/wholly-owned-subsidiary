@@ -3,7 +3,7 @@
 // any size and can be kept.
 import { CORES, KINDS, PARTS } from "../data/parts.js";
 import { GRID } from "../data/tuning.js";
-import { exits, opposite } from "../sim/factory.js";
+import { bound, exits, opposite } from "../sim/factory.js";
 import { along } from "./along.js";
 import { paintGoods, paintPart } from "./icons.js";
 
@@ -13,6 +13,7 @@ const HEAVY = '"Arial Black", "Helvetica Neue", Arial, sans-serif';
 const PLAIN = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 const QUARTER = Math.PI / 2;
 const FRAME = 0.42; // how wide the hull is round the grid, in cells
+const FORKS = ["split", "sort"]; // pictures that point somewhere
 export const WIDE = GRID + FRAME * 2; // a whole plan, in cells
 
 export function paintPlate(g, width, height, { shows, record }) {
@@ -249,8 +250,8 @@ function paintMachine(g, each, cell, line, depth) {
     return;
   }
   // Pictures stay upright, and an arrow on the edge says which way the machine works.
-  paintPart(g, each.part, cx, cy, cell * 0.84 * stamp, each.part === "split" ? (each.d - 1) * QUARTER : 0);
-  if (each.part !== "bridge" && each.part !== "split") paintArrow(g, cx, cy, each.d, cell, line);
+  paintPart(g, each.part, cx, cy, cell * 0.84 * stamp, FORKS.includes(each.part) ? (each.d - 1) * QUARTER : 0);
+  if (each.part !== "bridge" && !FORKS.includes(each.part)) paintArrow(g, cx, cy, each.d, cell, line);
 }
 
 // There's only one of it, and this isn't it.
@@ -289,7 +290,7 @@ function paintItems(g, each, cell, line) {
   for (const slot of each.slots) {
     if (!slot.item) continue;
     const t = Math.min(1, slot.t / time);
-    const to = each.part === "bridge" ? opposite(slot.from) : each.part === "split" ? exits(each)[each.turn] : each.d;
+    const to = bound(each, slot);
     // Under the lid while a machine is at work on it.
     if (each.part !== "belt" && each.part !== "bridge" && t > 0.3 && t < 0.9) continue;
     const { x, z } = along(slot.from === to ? opposite(to) : slot.from, to, t);

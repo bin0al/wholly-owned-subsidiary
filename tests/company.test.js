@@ -5,11 +5,18 @@ import { readdirSync, readFileSync } from "node:fs";
 import { Game } from "../src/sim/game.js";
 import { Factory, at, createDef, feedSteadily, survey } from "../src/sim/factory.js";
 import { admit, isGuest, pack, revive } from "../src/sim/company.js";
-import { VERSION, blankProgress, keep, open } from "../src/sim/progress.js";
+import { VERSION, allowance, blankProgress, choices, keep, open } from "../src/sim/progress.js";
+import { hashCreatures, spawn } from "../src/sim/creatures.js";
+import { raw, wrap } from "../src/sim/product.js";
+import { shoot, stepShots, stepWells } from "../src/sim/shots.js";
 import { createRng } from "../src/sim/rng.js";
 import { build } from "../src/sim/bots.js";
-import { CARD_PARTS, LAYERS } from "../src/data/parts.js";
+import { CARD_PARTS, LAYERS, PARTS } from "../src/data/parts.js";
+import { RIVALS } from "../src/data/rivals.js";
+import { STARTS } from "../src/data/starts.js";
+import * as tuning from "../src/data/tuning.js";
 
+const { BANS, LEVELS } = tuning;
 const line = (def, ...cells) => cells.forEach(([x, y, d, part = "belt", sub]) => (def.cells[at(x, y)] = { part, d, ...(sub && { sub }) }));
 // What everything in a factory is doing, all the way down.
 const state = (factory) => JSON.parse(JSON.stringify(pack(factory)));
@@ -237,4 +244,261 @@ test("a save from every version so far still loads, and its company still runs",
     game.choose(game.cards.indexOf("sub:g0"));
     assert.ok(sold(game.factory.guests.g0, 1800).length > 5, file);
   }
+});
+
+// Somebody who has won everything there is to win.
+const veteran = () => ({ ...blankProgress(), parts: Object.keys(PARTS).filter((part) => PARTS[part].rival || PARTS[part].earned), starts: Object.keys(STARTS).filter((start) => start !== "mower" && start !== "used") });
+
+test("any offer can be turned down for the rest of the run, and something else takes its place", () => {
+  for (const progress of [blankProgress(), { ...veteran(), companies: picked(4).progress.companies }]) {
+    const whole = allowance(progress);
+    assert.equal(whole, progress.parts.length ? 3 : 1);
+    const game = new Game(31, progress);
+    const rng = createRng(7);
+    const gone = [];
+    while (game.tier < 3) {
+      game.setMode("drive");
+      game.levelUp();
+      if (game.mode === "folding") {
+        game.openFactory();
+        game.resume();
+        continue;
+      }
+      for (const card of gone) assert.ok(!game.cards.includes(card), `${card} doesn't come back`);
+      // The old company and a franchise are offers like any other.
+      const index = Math.max(0, game.cards.findIndex((card) => card.startsWith("sub")));
+      if (game.bans && (gone.length || game.cards[index].startsWith("sub") || !progress.companies.length)) {
+        const [card, others, left] = [game.cards[index], game.cards.filter((_, i) => i !== index), game.bans];
+        for (let i = 0; i < index; i++) game.press("right");
+        game.press("remove");
+        assert.equal(game.bans, left - 1);
+        game.press("place"); // not while the stamp is drying
+        assert.equal(game.mode, "pick");
+        for (let i = 0; i < BANS.stamp + 1; i++) game.step();
+        gone.push(card);
+        assert.equal(game.cards.length, 3);
+        assert.ok(!game.cards.includes(card));
+        assert.deepEqual(game.cards.filter((_, i) => i !== index), others, "the other two stay");
+        assert.equal(new Set(game.cards).size, 3);
+        assert.ok(game.cards.some((each) => LAYERS[each]), "and there's still something you'll see in the air");
+      }
+      game.choose(rng.int(3));
+      build(game, rng);
+      game.resume();
+    }
+    assert.equal(gone.length, whole);
+    game.setMode("drive"), game.levelUp();
+    const { cards } = game;
+    game.press("remove");
+    assert.equal(game.cards, cards, "with none left, nothing happens");
+    assert.ok(game.events.some(({ type }) => type === "unable"), "and it says so");
+  }
+});
+
+test("whoever loses to you on the last screen becomes a machine, and turns up early in the next run", () => {
+  let progress = blankProgress();
+  const rivals = Object.values(RIVALS).map(({ part }) => part);
+  for (let wins = 1; wins <= 3; wins++) {
+    const game = new Game(60 + wins, progress);
+    game.checkpoint("picked");
+    progress = open(JSON.stringify(game.progress));
+    const won = rivals.filter((part) => progress.parts.includes(part));
+    assert.equal(won.length, [2, 4, 5][wins - 1], "two at a time, until there are none left");
+    for (const part of won) assert.ok(PARTS[part].weight);
+  }
+  // Passed over: one of them was picked, and the other one wasn't either.
+  const passed = new Game(64);
+  passed.checkpoint("passed");
+  const { cards, taken } = passed.review;
+  assert.deepEqual(passed.progress.parts.filter((part) => rivals.includes(part)), cards.filter((card, i) => card !== "you" && i !== taken).map((card) => RIVALS[card].part));
+  // One new machine each level, from the third on, until all have been seen.
+  const game = new Game(71, { ...veteran(), shown: [] });
+  const seen = new Set();
+  for (let level = 2; level <= LEVELS; level++) {
+    game.setMode("drive"), game.levelUp();
+    const fresh = game.cards.filter((card) => PARTS[card]?.rival && !seen.has(card));
+    assert.deepEqual(game.fresh, fresh);
+    if (level > 2 && seen.size < rivals.length) assert.ok(fresh.length, `something new at level ${level}`);
+    assert.ok(game.cards.some((each) => LAYERS[each]));
+    fresh.forEach((card) => seen.add(card));
+    game.choose(0), game.resume();
+  }
+  assert.equal(seen.size, rivals.length);
+  assert.deepEqual([...game.progress.shown].sort(), [...rivals].sort());
+});
+
+test("nothing that's been won is offered to someone who hasn't won it, and winning it changes no number", () => {
+  const before = JSON.stringify([PARTS, LAYERS, tuning]);
+  const offers = (progress) => {
+    const seen = new Set();
+    for (let seed = 1; seed < 40; seed++) {
+      const game = new Game(seed, progress);
+      for (const tier of [1, 2, 3]) for (let i = 0; i < 8; i++) (game.tier = tier), (game.level = 4), game.deal(), game.cards.forEach((card) => seen.add(card));
+    }
+    return seen;
+  };
+  const [early, late] = [offers(blankProgress()), offers(veteran())];
+  for (const part of CARD_PARTS) {
+    assert.equal(early.has(part), !PARTS[part].rival, part);
+    assert.ok(late.has(part), part);
+  }
+  // The same factory, hull and animals do the same in both.
+  const report = (progress) => {
+    const game = new Game(5, progress);
+    const { factory, ...rest } = survey(game.defs, "1", 20);
+    return JSON.stringify([rest, game.half, game.mouth, game.need, game.hp, game.worth("repair", 10), game.worth("dividend", 10)]);
+  };
+  assert.equal(report(veteran()), report(blankProgress()));
+  assert.equal(JSON.stringify([PARTS, LAYERS, tuning]), before);
+});
+
+test("the sorter comes with the first fold, and other machines to set out with after that", () => {
+  const game = new Game(12);
+  game.checkpoint("county");
+  assert.deepEqual(game.gained, ["sort"]);
+  game.openFactory();
+  assert.ok(game.builder.tray.includes("sort"));
+  const first = new Game(12);
+  first.openFactory();
+  assert.ok(!first.builder.tray.includes("sort"));
+  const far = new Game(12);
+  far.checkpoint("dead");
+  assert.deepEqual(far.gained, ["used"], "any run at all leaves its first floor");
+  const all = new Game(13);
+  all.checkpoint("picked");
+  assert.deepEqual(choices(open(JSON.stringify(all.progress))).sort(), Object.keys(STARTS).sort());
+});
+
+test("every machine to set out with works, and the choice is kept", () => {
+  const used = new Game(41);
+  used.checkpoint("dead");
+  const progress = { ...used.progress, starts: ["edger", "blower", "used"] };
+  const game = new Game(3, progress);
+  const names = new Set();
+  for (let i = 0; i < 4; i++) {
+    names.add(game.start);
+    const machines = game.defs[1].cells.filter((cell) => cell && !PARTS[cell.part].free);
+    assert.equal(machines.length, 1, `${game.start} has one machine on it, like the others`);
+    const { fired, spilled } = survey(game.defs, "1", 20);
+    assert.ok(fired.some((goods) => goods?.length), `${game.start} fires something`);
+    assert.equal(spilled, 0);
+    game.press("right");
+  }
+  assert.equal(names.size, 4);
+  assert.equal(game.start, "mower");
+  game.press("left");
+  assert.equal(new Game(9, open(JSON.stringify(game.progress))).start, game.start);
+  // With only one, there's nothing to choose.
+  const first = new Game(3);
+  const { defs } = first;
+  first.press("right");
+  assert.equal(first.defs, defs);
+});
+
+test("the second-hand floor is the last first floor without its machines", () => {
+  const game = new Game(41);
+  const rng = createRng(4);
+  for (let i = 0; i < 6; i++) game.setMode("drive"), game.levelUp(), game.choose(rng.int(3)), build(game, rng), game.resume();
+  game.checkpoint("dead");
+  const { floor } = game.progress;
+  game.defs[1].cells.forEach((cell, i) => {
+    assert.equal(Boolean(cell), Boolean(floor[i]));
+    if (cell && PARTS[cell.part].free) assert.deepEqual({ part: floor[i].part, d: floor[i].d }, { part: floor[i].part === "repair" ? "repair" : cell.part, d: cell.d });
+  });
+  assert.equal(floor.filter((cell) => cell && !PARTS[cell.part].free).length, 1);
+});
+
+test("a sorter sends each kind its own way, and what has nowhere to go goes on with the rest", () => {
+  const defs = { all: createDef("all", "All", 1), two: createDef("two", "Two", 1) };
+  for (const def of [defs.all, defs.two]) line(def, [0, 0, 1], [1, 0, 1], [4, 0, 3], [3, 0, 3], [2, 0, 2], [2, 1, 2], [2, 2, 2, "sort"], [2, 3, 2], [2, 4, 2], [3, 2, 1], [4, 2, 1]);
+  line(defs.all, [1, 2, 3], [0, 2, 3]);
+  const ids = (def) => survey(defs, def, 24).sides.map((goods) => goods && goods.map(({ product }) => product.id).sort());
+  // Facing the back, its left is the hull's right.
+  assert.deepEqual(ids("all"), [null, ["F"], ["P"], ["S"]]);
+  assert.deepEqual(ids("two"), [null, ["F"], ["P", "S"], []]);
+});
+
+test("the returns desk sends a copy of every seventh thing round again", () => {
+  const defs = { 1: createDef("1", "Desk", 1), 2: createDef("2", "Around it", 2) };
+  line(defs[1], [0, 0, 1], [1, 0, 1], [4, 0, 3], [3, 0, 3], [2, 0, 2], [2, 1, 2], [2, 2, 2, "back"], [2, 3, 2], [2, 4, 2]);
+  const { fired, returned, spilled } = survey(defs, "1", 120);
+  const rate = fired[2].reduce((sum, { rate }) => sum + rate, 0);
+  assert.ok(Math.abs(returned - rate / 7) < 0.02, `${returned} of ${rate}`);
+  assert.equal(spilled, 0);
+  // Even behind a machine that can't keep up, it finds a place in the queue.
+  line(defs[1], [2, 1, 2, "fry"]);
+  assert.ok(survey(defs, "1", 120).fired[2].some(({ product }) => product.id === "fry(fry(P))"), "it gets another layer the second time");
+  // However deep it is, it's the front of the hull that gets them.
+  line(defs[2], [0, 0, 1], [1, 0, 1], [4, 0, 3], [3, 0, 3], [2, 0, 2], [2, 1, 0, "sub", "1"], [2, 2, 2], [2, 3, 2], [2, 4, 2]);
+  assert.ok(survey(defs, "2", 60).returned > 0);
+  // A front that's full is left alone, and nothing stops for it.
+  const factory = new Factory(defs, "1");
+  const out = [];
+  for (let i = 0; i < 3000; i++) {
+    if (i % 30 === 0) factory.feed(raw("P"), { spill() {} });
+    factory.tick({ dock: (side, lane, product) => out.push(product) > 0, mail: () => true, sink: () => true, spill() {}, back: () => false });
+  }
+  assert.ok(out.length > 90);
+});
+
+test("the winter sale freezes everything outside, but never for more than a quarter of the time", () => {
+  const game = new Game(8, veteran());
+  game.checkpoint("drive");
+  line(game.defs[1], [2, 1, 2, "winter"]);
+  game.defs[1].version++;
+  let cold = 0;
+  const ticks = 60 * 60;
+  for (let i = 0; i < ticks; i++) {
+    game.hp = 100, game.growth = 0;
+    if (i % 20 === 0) for (const kind of ["P", "S"]) game.stomach(wrap("fry", wrap("fry", raw(kind))), 0);
+    if (i % 300 === 0) spawn(game, "toad", game.player.x + 12, game.player.y);
+    game.step();
+    if (game.creatures.some((creature) => creature.frozen > 0)) cold++;
+  }
+  assert.ok(cold > ticks * 0.1 && cold <= ticks * 0.25, `${cold / ticks}`);
+});
+
+test("what's won behaves in the air the way its card says", () => {
+  const range = () => {
+    const game = new Game(8);
+    game.checkpoint("drive");
+    Object.assign(game, { creatures: [], spawnClock: new Proxy({}, { get: () => 1e9, set: () => true }) });
+    return game;
+  };
+  const stand = (game, far, angle, hp = 500) => {
+    spawn(game, "hedgehog", game.player.x + Math.cos(angle) * far, game.player.y + Math.sin(angle) * far);
+    const foe = game.creatures.at(-1);
+    foe.kind = { ...foe.kind, speed: 0, damage: 0 };
+    return Object.assign(foe, { hp, full: hp });
+  };
+  const fly = (game, product, x, y, angle, ticks, look = () => {}) => {
+    shoot(game, product, x, y, angle);
+    for (let i = 0; i < ticks; i++) {
+      game.hash = hashCreatures(game.creatures);
+      stepShots(game), stepWells(game);
+      look(i);
+    }
+  };
+  // Round the hull, all the way, and then out.
+  let game = range();
+  let { x, y } = game.player;
+  const angles = new Set();
+  fly(game, wrap("spin", raw("P")), x + 2, y, 0, 100, () => game.shots.forEach((shot) => angles.add(Math.round(((Math.atan2(shot.y - game.player.y, shot.x - game.player.x) + Math.PI) / Math.PI) * 4) % 8)));
+  assert.equal(angles.size, 8, "it goes all the way round");
+  // Three in reach end up in one place.
+  game = range();
+  ({ x, y } = game.player);
+  const crowd = [stand(game, 8, 0), stand(game, 9.5, 0.28), stand(game, 9.5, -0.28)];
+  const spread = () => Math.max(...crowd.map((a) => Math.max(...crowd.map((b) => Math.hypot(a.x - b.x, a.y - b.y)))));
+  const wide = spread();
+  const { creatures } = game;
+  fly(game, wrap("pull", raw("P")), x, y, 0, 70, () => creatures.forEach((c) => ((c.x += c.kx / 60), (c.y += c.ky / 60), (c.kx *= 0.88), (c.ky *= 0.88))));
+  assert.ok(spread() < wide * 0.6, `${spread()} of ${wide}`);
+  assert.equal(game.wells.length, 0);
+  // One becomes eight, and no more.
+  game = range();
+  ({ x, y } = game.player);
+  let most = 0;
+  fly(game, wrap("twin", raw("P")), x, y, 0, 47, () => (most = Math.max(most, game.shots.length)));
+  assert.equal(most, 8);
 });

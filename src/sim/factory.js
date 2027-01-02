@@ -22,18 +22,28 @@ export function createDef(id, name, tier) {
   return { id, name, tier, version: 1, cells: new Array(GRID * GRID).fill(null) };
 }
 
+const forks = ({ part }) => part === "split" || part === "sort";
+const SIDES = { F: 3, P: 0, S: 1 }; // where a sorter sends each kind, from the way it's facing
+
 // Which sides a cell of a running factory can send things out of.
 export function exits(cell) {
-  if (cell.part === "split") return [(cell.d + 3) % 4, cell.d, (cell.d + 1) % 4];
+  if (forks(cell)) return [(cell.d + 3) % 4, cell.d, (cell.d + 1) % 4];
   if (cell.part === "bridge") return [0, 1, 2, 3];
   if (cell.part === "sub") return cell.outs;
   return [cell.d];
 }
 
+// Which way something in a cell of a running factory is going.
+export function bound(cell, slot) {
+  if (cell.part === "bridge") return opposite(slot.from);
+  if (cell.part === "split") return exits(cell)[cell.turn];
+  return cell.part === "sort" ? cell.to ?? cell.d : cell.d;
+}
+
 export function takesFrom(cell, side) {
   if (cell.part === "bridge") return true;
   if (cell.part === "sub") return !cell.doors.includes(side);
-  if (cell.part === "split") return side === opposite(cell.d);
+  if (forks(cell)) return side === opposite(cell.d);
   return side !== cell.d;
 }
 
@@ -221,6 +231,14 @@ export class Factory {
     return index < 0 ? null : this.cells[index];
   }
 
+  // For what comes back in at the front, if there's room for it and a line to take it away.
+  takesBack(product) {
+    const { queue, idle } = this.chutes[product.kind];
+    if (queue.length >= CHUTE.cap || idle > CHUTE.stuck) return false;
+    this.feed(product);
+    return true;
+  }
+
   feed(product, env) {
     this.settle();
     this.empty = false;
@@ -377,6 +395,16 @@ export class Factory {
         if (this.send(cell, cell.d, slot.item, env)) slot.item = null;
         else if (this.waited(cell, "turn", part) && env.sink(part.cut, slot.item)) [slot.item, cell.worked, this.spare] = [null, 10, 0];
         if (!slot.item) cell.turn = 0;
+      } else if (part.back) {
+        // A copy of every seventh thing goes round again. If the front is full, the next one that finds room does.
+        const { item } = slot;
+        if (!this.send(cell, cell.d, item, env)) continue;
+        slot.item = null;
+        cell.turn = Math.min(part.back, cell.turn + 1);
+        if (cell.turn === part.back && env.back?.(item)) [cell.turn, cell.worked] = [0, 10];
+      } else if (cell.part === "sort") {
+        cell.to = this.sorted(cell, slot.item);
+        if (this.send(cell, cell.to, slot.item, env)) slot.item = null;
       } else if (cell.part === "split" || cell.cutout) {
         if (cell.cutout && cell.shape !== this.guests[cell.sub].openings) this.version = -1;
         const outs = exits(cell);
@@ -392,6 +420,11 @@ export class Factory {
         if (this.send(cell, d, slot.item, env)) slot.item = null;
       }
     }
+  }
+
+  sorted(cell, { kind }) {
+    const own = (cell.d + SIDES[kind]) % 4;
+    return this.leads(cell, own) ? own : [cell.d, ...exits(cell)].find((d) => this.leads(cell, d)) ?? cell.d;
   }
 
   // Counts as far as a part's patience and no further.
@@ -443,6 +476,7 @@ export class Factory {
     });
     inner.outside = env;
     inner.sink = env.sink;
+    inner.back = env.back;
     inner.spill = env.spill;
     return inner;
   }
@@ -510,6 +544,7 @@ export class Factory {
       cell.hold = [];
       cell.worked = 10;
     }
+    if (cell.part === "sort") cell.to = this.sorted(cell, item);
     Object.assign(slot, { item, t: 0, from });
     return true;
   }
@@ -539,13 +574,14 @@ export function feedSteadily(factory, env) {
 
 // Runs a spare copy of a layout on a steady diet and reports what comes out.
 // With `full`, the hull needs no mending, so the desks take nothing. `tier` is the size class of what it's fed,
-// for a factory that's somewhere smaller than it was built for.
-export function survey(defs, defId, seconds = 24, { full = false, tier = defs[defId].tier, copy = false } = {}) {
+// for a factory that's somewhere smaller than it was built for. `hull` is whether its front is the front of the hull.
+export function survey(defs, defId, seconds = 24, { full = false, tier = defs[defId].tier, copy = false, hull = true } = {}) {
   const spare = new Factory(defs, defId, { steady: true, copy });
   const sides = [null, new Map(), new Map(), new Map()];
   const posted = [null, new Map(), new Map(), new Map()];
-  const sinks = { repair: 0, dividend: 0 };
+  const sinks = { repair: 0, dividend: 0, winter: 0 };
   let spilled = 0;
+  let returned = 0;
   const env = {
     dock(side, lane, item) {
       sides[side].set(item, (sides[side].get(item) || 0) + 1);
@@ -562,6 +598,7 @@ export function survey(defs, defId, seconds = 24, { full = false, tier = defs[de
       return true;
     },
     spill: () => spilled++,
+    back: (item) => (!hull || spare.takesBack(item)) && ++returned > 0,
   };
   const diet = { F: 36, P: 48, S: 60 };
   for (let tick = 0; tick < seconds * 60; tick++) {
@@ -581,6 +618,8 @@ export function survey(defs, defId, seconds = 24, { full = false, tier = defs[de
     fired: sides.map((map, side) => map && list(both(side))),
     repair: sinks.repair / seconds,
     dividend: sinks.dividend / seconds,
+    winter: sinks.winter / seconds,
+    returned: returned / seconds,
     spilled: spilled / seconds,
     factory: spare,
   };

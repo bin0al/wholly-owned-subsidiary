@@ -1,19 +1,21 @@
 // The paperwork: every bit of text on screen. Rewritten only when it changes.
-import { GROUND, HULL, LEVELS, FOLD_TICKS, MEND, PAYOUT, REVIEW } from "../data/tuning.js";
+import { GROUND, HULL, LEVELS, FOLD_TICKS, MEND, PAYOUT, REVIEW, WINTER } from "../data/tuning.js";
 import { PARTS } from "../data/parts.js";
 import { describe, raw } from "../sim/product.js";
 import { isEdible } from "../sim/creatures.js";
 import { BARE, FENCE, WATER } from "../sim/ground.js";
 import { RIVALS } from "../data/rivals.js";
-import { partIcon, productIcon } from "./icons.js";
+import { STARTS } from "../data/starts.js";
+import { allowance, choices } from "../sim/progress.js";
+import { paintHull, partIcon, productIcon, sketch } from "./icons.js";
 import { guestOf, isGuest } from "../sim/company.js";
 import { show } from "./demo.js";
 import { paintPlate } from "./plate.js";
 import { paintRival, rivalIcon } from "./rivals.js";
 
 const BUTTONS = {
-  keys: { place: "Space", back: "Esc", remove: "X", rotate: "R", cycle: "Q E", factory: "Tab", move: "WASD" },
-  pad: { place: "A", back: "B", remove: "X", rotate: "RT", cycle: "LB RB", factory: "Y", move: "Stick" },
+  keys: { place: "Space", back: "Esc", remove: "X", rotate: "R", cycle: "Q E", factory: "Tab", move: "WASD", sides: "A D" },
+  pad: { place: "A", back: "B", remove: "X", rotate: "RT", cycle: "LB RB", factory: "Y", move: "Stick", sides: "Stick" },
 };
 const HULLS = { 1: "Ride-on", 2: "Combine", 3: "Conglomerate" };
 const MEMOS = [
@@ -63,6 +65,11 @@ export class Hud {
       const card = moved && event.target.closest("[data-card]");
       if (card && game.mode === "pick") game.menu = Number(card.dataset.card);
     });
+    this.root.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      const card = event.target.closest("[data-card]");
+      if (card && game.mode === "pick") game.ban(Number(card.dataset.card));
+    });
     // Clicking a card that isn't yours to take gets an answer. Anywhere else it's the wheel.
     addEventListener("pointerdown", ({ clientX, clientY }) => {
       if (game.mode !== "review") return;
@@ -84,6 +91,7 @@ export class Hud {
     if (!target) return;
     const { do: act, value } = target.dataset;
     if (act === "card") game.choose(Number(value));
+    else if (act === "ban") game.ban(game.menu);
     else if (act === "hold") game.builder?.hold(value);
     else if (act === "press") game.press(value), game.release(value);
     else if (act === "menu") (game.sure &&= game.menu === Number(value)), (game.menu = Number(value)), (game.tapped = -Infinity), game.press("place");
@@ -95,8 +103,11 @@ export class Hud {
     if (game.mode !== "pick") return;
     if (this.dealt !== game.cards) {
       this.dealt = game.cards;
-      this.demos = game.cards.map((card) => show(card, game));
+      // A card that replaced another leaves the rest as they were.
+      const old = new Map((this.shown || []).map((card, i) => [card, this.demos[i]]));
+      this.demos = game.cards.map((card) => (game.modeTicks > 1 && old.get(card)) || show(card, game));
       this.demos.forEach((demo) => demo.pause());
+      this.shown = game.cards;
       this.showing = -1;
     }
     if (this.showing !== game.menu) {
@@ -202,13 +213,19 @@ export class Hud {
   }
 
   title() {
-    const [last] = this.game.progress.companies;
+    const { game } = this;
+    const [last] = game.progress.companies;
+    const all = choices(game.progress);
+    const { name, does } = STARTS[game.start];
+    const arrow = (way, sign) => `<button data-do="press" data-value="${way}">${sign}</button>`;
+    const begin = all.length > 1 ? `<div class="start"><p>${arrow("left", "‹")}<b>${name}</b>${arrow("right", "›")}</p><p class="small">${does}</p></div>` : "";
     return `<div class="poster">
       <p class="over">Now everywhere</p>
       <h1>Wholly<br>Owned<br>Subsidiary</h1>
       <p class="under">You are a lawnmower. We see potential.</p>
       ${last ? `<p class="applied">One application received: <b>${last.name}</b>.</p>` : ""}
-      <p class="go">${this.key("place")} Begin growth</p>
+      ${begin}
+      <p class="go">${this.key("place")} Begin growth${begin && ` ${this.key("sides")} <span>Other machines</span>`}</p>
       <p class="small">${this.key("move")} drives. The machine looks after the shooting.</p>
     </div>`;
   }
@@ -222,12 +239,14 @@ export class Hud {
       const does = old
         ? `Your old company, still running as you left it. ${count(old.factories)} ${old.factories > 1 ? "factories" : "factory"}, one tile.`
         : part.startsWith("sub") ? `Another working copy of ${game.defs[part.split(":")[1]].name}. Change one and you change them all.` : info.does;
-      return `<button class="card ${old ? "old" : ""} ${i === game.menu ? "on" : ""}" data-do="card" data-value="${i}" data-card="${i}">
-        ${old ? `<b class="self">You</b>` : partIcon(part)}<h3>${name}</h3><p>${does}</p><canvas data-demo="${i}"></canvas></button>`;
+      const struck = game.struck?.index === i;
+      const mark = struck ? `<b class="stamp">Discontinued</b>` : game.fresh.includes(part) ? `<b class="fresh">New</b>` : "";
+      return `<button class="card ${old ? "old" : ""} ${i === game.menu ? "on" : ""} ${struck ? "struck" : ""}" data-do="card" data-value="${i}" data-card="${i}">
+        ${mark}${old ? `<b class="self">You</b>` : partIcon(part)}<h3>${name}</h3><p>${does}</p><canvas data-demo="${i}"></canvas></button>`;
     });
     const news = game.news.length ? `<p class="news"><b>${list(game.news.map(plural))}</b> ${game.news.length > 1 || !/land$/.test(game.news[0]) ? "have" : "has"} been reclassified as produce.${game.level === LEVELS ? `<br>${LAST[game.tier]}` : ""}</p>` : `<p class="news">${game.level === LEVELS ? LAST[game.tier] : MEMOS[(game.level + game.tier) % MEMOS.length]}</p>`;
     return `<div class="picks"><h1>Level ${game.level}</h1>${news}<div class="cards">${cards.join("")}</div>
-      <p class="keys">${this.key("place")} Take it</p></div>`;
+      <p class="keys"><span>${this.key("place")} Take it</span><button class="${game.bans ? "" : "none"}" data-do="ban">${this.key("remove")} Discontinue it for this run <i>${game.bans || "none"} left</i></button></p></div>`;
   }
 
   build() {
@@ -237,7 +256,7 @@ export class Hud {
     const rows = builder.tray.map((hand) => {
       const name = hand.startsWith("sub") ? defs[hand.split(":")[1]].name : PARTS[hand].name;
       const count = builder.count(hand);
-      return `<button class="part ${hand === builder.hand ? "on" : ""}" data-do="hold" data-value="${hand}">${partIcon(hand)}<span>${name}</span><b>${count === Infinity ? "" : count}</b></button>`;
+      return `<button class="part ${hand === builder.hand ? "on" : ""}" data-do="hold" data-value="${hand}">${partIcon(hand)}<span>${name}</span><b>${count === Infinity ? (this.game.gained.includes(hand) ? "New" : "") : count}</b></button>`;
     });
     const under = builder.cell;
     const about = under && (under.part === "sub" || (under.part !== "belt" && builder.hand === "belt")) ? under.part : builder.hand.split(":")[0];
@@ -248,12 +267,14 @@ export class Hud {
       const rate = sides[side].reduce((sum, { rate }) => sum + rate, 0);
       return `<div class="out"><b>${name}</b><span class="goods">${goods.map(({ product }) => productIcon(product)).join("")}</span><span class="what${goods.length ? "" : " none"}">${goods.length ? goods.map(({ product }) => describe(product, 4 - goods.length)).join(", ") : "Nothing"}</span><b>${goods.length ? `${Math.round(rate * 60)}/min` : ""}</b></div>`;
     });
-    const { repair, dividend } = builder.report;
+    const { repair, dividend, winter, returned } = builder.report;
     const game = this.game;
     const each = (kind, rate, whole, most) => (top && whole < Infinity ? `, up to ${Math.max(1, Math.round(Math.min(most, game.worth(kind, rate) / whole) * 6000))}% a minute` : "");
     const desks = [
       repair && `Mends hull${each("repair", repair, HULL.hp, MEND.most / HULL.hp)}`,
       dividend ? `Pays growth${each("dividend", dividend, game.need, PAYOUT.most)}` : def.cells.some((cell) => cell?.part === "dividend") && "Pays growth for whatever gets stuck",
+      winter && `Freezes everything outside${top ? `, every ${Math.round(Math.max(WINTER.every, WINTER.every / game.cold(winter)))} seconds` : ""}`,
+      returned && `Puts ${Math.max(1, Math.round(returned * 60))}/min back in at the front`,
       post && `Posts ${Math.round(post * 60)}/min straight out of the hull`,
     ].filter(Boolean);
     // Where you are, from the hull inward.
@@ -456,16 +477,34 @@ export class Hud {
       <div class="side">
         <h1>${title}</h1>
         <p>${line}</p>
+        ${this.gains()}
         ${row("Time trading", time)}
         ${row("Reached", `${HULLS[tier]}, level ${level}`)}
         ${row(`${GROUND[tier].name}, left bare`, `${Math.round(stats.bare * 100)}%`)}
         ${row("Sales", stats.shots.toLocaleString("en"))}
         ${best ? row("Top earner", describe(best.product)) : ""}
-        ${eaten.filter(([name]) => name !== "River").slice(0, 5).map(([name, count]) => row(`${plural(name)} processed`, count.toLocaleString("en"))).join("")}
+        ${eaten.filter(([name]) => name !== "River").slice(0, game.gained.length ? 3 : 5).map(([name, count]) => row(`${plural(name)} processed`, count.toLocaleString("en"))).join("")}
         ${row("Swallowed and thrown away", `${Math.round((stats.spilledMass / Math.max(1, stats.swallowedMass)) * 100)}%`)}
         <div class="choices">${button(0, "Incorporate again")}${button(1, this.kept > 0 ? "Copy kept" : "Keep a copy of the picture")}<p>${this.key("place")} Choose</p></div>
       </div>
       <canvas class="plate"></canvas></div>`;
+  }
+
+  // What this run leaves for the next.
+  gains() {
+    const { game } = this;
+    const { gained, progress } = game;
+    if (!gained.length) return "";
+    const from = Object.fromEntries(Object.values(RIVALS).map(({ name, part }) => [part, name]));
+    const rows = gained.filter((id) => PARTS[id]).map((id) => `<div>${partIcon(id)}<b>${PARTS[id].name}</b><span>${from[id] ? `formerly ${from[id]}` : "as many as you like"}</span></div>`);
+    const starts = gained.filter((id) => STARTS[id]).map((id) => STARTS[id].name);
+    if (starts.length) rows.push(`<div>${sketch("start", paintHull)}<b>${list(starts)}</b><span>to set out with</span></div>`);
+    const before = allowance({ parts: progress.parts.filter((part) => !gained.includes(part)) });
+    const more = allowance(progress) - before;
+    const left = Object.values(RIVALS).filter(({ part }) => !progress.parts.includes(part)).map(({ name }) => name);
+    return `<div class="gains"><h4>Acquired for next time</h4>${rows.join("")}
+      ${more > 0 ? `<p>And one more offer you can discontinue, every run.</p>` : ""}
+      ${left.length && left.length < Object.keys(RIVALS).length ? `<p>Still independent: ${list(left)}.</p>` : ""}</div>`;
   }
 
   drawPlate() {

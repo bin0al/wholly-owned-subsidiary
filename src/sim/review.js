@@ -8,9 +8,12 @@ import { survey } from "./factory.js";
 export class Review {
   constructor(game) {
     const { rng } = game;
-    const names = Object.keys(RIVALS);
+    // Those who haven't been beaten yet come first.
+    const bought = (name) => game.progress.parts.includes(RIVALS[name].part);
+    const [free, owned] = [Object.keys(RIVALS).filter((name) => !bought(name)), Object.keys(RIVALS).filter(bought)];
+    const draw = (names) => names.splice(rng.int(names.length), 1)[0];
     this.you = rng.int(3);
-    this.cards = [0, 1, 2].map((i) => (i === this.you ? "you" : names.splice(rng.int(names.length), 1)[0]));
+    this.cards = [0, 1, 2].map((i) => (i === this.you ? "you" : draw(free.length ? free : owned)));
     this.interest = [0, 0, 0]; // how much of its mind is made up, for each card
     this.menu = 0;
     this.age = 0; // ticks

@@ -52,6 +52,14 @@ kbd { display: inline-block; font: 800 0.8rem var(--plain); border: var(--rule);
 .under { font-size: 1.15rem; font-weight: 700; padding: 0.7rem 0 1.1rem; }
 .go { font-weight: 800; font-size: 1.1rem; }
 .applied { margin: -0.3rem 0 1.1rem; padding: 0.55rem 0; border-top: 1px solid; border-bottom: 1px solid; }
+/* What to set out with. The name keeps its width, so the arrows stay where they are. */
+.start { border-top: 1px solid; margin: -0.3rem 0 1.1rem; padding: 0.55rem 0 0; }
+.applied + .start { border-top: 0; margin-top: -0.9rem; }
+.start > p:first-child { display: grid; grid-template-columns: 2.2rem 1fr 2.2rem; align-items: center; text-align: center; font-size: 1.15rem; }
+.start button { pointer-events: auto; cursor: pointer; background: none; border: var(--rule); font: 900 1.25rem/1 var(--heavy); padding: 0.15rem 0 0.3rem; text-align: center; }
+.start .small { width: 0; min-width: 100%; min-height: 3.1rem; padding-top: 0.5rem; line-height: 1.3; }
+.go span { font-weight: 400; color: var(--faint); font-size: 0.95rem; }
+.go kbd + span, .go kbd:not(:first-child) { margin-left: 0.2rem; }
 .small { font-size: 0.9rem; color: var(--faint); padding-top: 0.6rem; }
 
 /* Cards */
@@ -71,6 +79,16 @@ kbd { display: inline-block; font: 800 0.8rem var(--plain); border: var(--rule);
 .card.old p { padding-bottom: 0.6rem; }
 .card.old canvas { border: 0; min-height: 0; }
 .keys { color: var(--paper); font-weight: 700; padding-top: 1.8rem; }
+.picks .keys { display: flex; justify-content: center; gap: 2.6rem; align-items: center; }
+.picks .keys button { pointer-events: auto; cursor: pointer; background: none; border: 0; color: inherit; font: inherit; padding: 0; }
+.picks .keys i { font-style: normal; font-weight: 400; padding-left: 0.5rem; }
+.picks .keys .none { opacity: 0.45; }
+.card { position: relative; }
+.card .fresh { position: absolute; top: 1.1rem; right: 1.1rem; border: 3px solid; font: 900 1rem/1 var(--heavy); padding: 0.35rem 0.55rem 0.4rem; }
+/* In ink. Nothing about a decision is dangerous. */
+.card .stamp { position: absolute; z-index: 1; left: 50%; top: 50%; width: max-content; height: max-content; background: var(--paper); border: 5px solid; outline: 2px solid var(--ink); outline-offset: 3px; font: 900 1.75rem/1 var(--heavy); letter-spacing: -0.02em; padding: 0.45rem 0.8rem 0.6rem; transform: translate(-50%, -50%) rotate(-14deg); animation: stamp 0.14s ease-in; }
+.card.struck > :not(.stamp) { opacity: 0.35; }
+@keyframes stamp { from { transform: translate(-50%, -50%) rotate(-5deg) scale(1.9); opacity: 0; } }
 
 /* The factory desk */
 .desk { position: absolute; top: 0; right: 0; bottom: 0; width: 25rem; background: var(--paper); border-left: 4px solid; padding: 1.1rem 1.3rem; display: flex; flex-direction: column; gap: 0.8rem; overflow: hidden; }
@@ -161,6 +179,13 @@ kbd { display: inline-block; font: 800 0.8rem var(--plain); border: var(--rule);
 .report h1 { font-size: 2.9rem; padding: 0.4rem 0 0.7rem; border-bottom: 0.6rem solid; }
 .report .side > p { padding: 0.8rem 0 1rem; font-size: 1.05rem; line-height: 1.38; }
 .fact { display: grid; grid-template-columns: 13.6rem 1fr; border-top: 1px solid; padding: 0.36rem 0; }
+/* What the next run starts with, in a box of its own: it's the one part of this that isn't about the past. */
+.gains { border: var(--rule); border-width: 3px; padding: 0.55rem 0.7rem 0.6rem; margin-bottom: 1rem; }
+.gains h4 { border-bottom: 1px solid; padding-bottom: 0.35rem; margin-bottom: 0.3rem; }
+.gains div { display: grid; grid-template-columns: 2.1rem 1fr; grid-template-rows: auto auto; column-gap: 0.5rem; padding: 0.22rem 0; align-items: center; }
+.gains .icon { width: 2rem; height: 2rem; grid-row: 1 / 3; }
+.gains span { font-size: 0.86rem; color: var(--faint); line-height: 1.1; }
+.gains p { font-size: 0.9rem; padding-top: 0.35rem; }
 .choices { margin-top: auto; }
 .choices p { padding-top: 0.8rem; font-weight: 700; }
 .report .line { pointer-events: auto; border: var(--rule); margin-top: 0.45rem; }
