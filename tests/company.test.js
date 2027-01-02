@@ -6,7 +6,7 @@ import { Game } from "../src/sim/game.js";
 import { Factory, at, createDef, feedSteadily, survey } from "../src/sim/factory.js";
 import { admit, isGuest, pack, revive } from "../src/sim/company.js";
 import { VERSION, allowance, blankProgress, choices, keep, open } from "../src/sim/progress.js";
-import { hashCreatures, spawn } from "../src/sim/creatures.js";
+import { hashCreatures, runSpawns, spawn } from "../src/sim/creatures.js";
 import { raw, wrap } from "../src/sim/product.js";
 import { shoot, stepShots, stepWells } from "../src/sim/shots.js";
 import { createRng } from "../src/sim/rng.js";
@@ -418,6 +418,23 @@ test("the second-hand floor is the last first floor without its machines", () =>
     if (cell && PARTS[cell.part].free) assert.deepEqual({ part: floor[i].part, d: floor[i].d }, { part: floor[i].part === "repair" ? "repair" : cell.part, d: cell.d });
   });
   assert.equal(floor.filter((cell) => cell && !PARTS[cell.part].free).length, 1);
+});
+
+test("an old company brings its enemies, and nobody else does", () => {
+  const turnout = (seated) => {
+    const game = new Game(15, blankProgress());
+    game.checkpoint("drive");
+    game.seated = seated;
+    let count = 0;
+    for (let i = 0; i < 3600; i++) {
+      game.creatures = [];
+      runSpawns(game);
+      count += game.creatures.length;
+    }
+    return count;
+  };
+  const ratio = turnout(true) / turnout(false);
+  assert.ok(Math.abs(ratio - tuning.GRUDGE[1]) < 0.25, String(ratio));
 });
 
 test("a sorter sends each kind its own way, and what has nowhere to go goes on with the rest", () => {

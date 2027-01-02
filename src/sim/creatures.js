@@ -1,7 +1,7 @@
 // What nature does about you. Creatures never change their numbers; when you've
 // outgrown one, it stops hunting and starts running.
 import { CREATURES, WAVES } from "../data/creatures.js";
-import { FOLD_SCALE, HILL, HULL, LEVELS, MOLE, TICK, VOLLEY } from "../data/tuning.js";
+import { GRUDGE, FOLD_SCALE, HILL, HULL, LEVELS, MOLE, TICK, VOLLEY } from "../data/tuning.js";
 import { BARE, WATER } from "./ground.js";
 
 const rank = ([tier, level]) => tier * (LEVELS + 1) + level;
@@ -54,10 +54,12 @@ export const canSwallow = (game, creature) =>
 // Only living ground sends anything.
 export function runSpawns(game) {
   for (const [type, every, most, herd = 1] of WAVES[game.tier][game.level]) {
-    game.spawnClock[type] = (game.spawnClock[type] ?? every * 0.4) - TICK;
+    // An old company has made enemies, and they still know where to find it.
+    const grudge = game.seated && !CREATURES[type].boss ? GRUDGE[game.tier] : 1;
+    game.spawnClock[type] = (game.spawnClock[type] ?? every * 0.4) - TICK * grudge;
     if (game.spawnClock[type] > 0) continue;
     game.spawnClock[type] = every;
-    if (game.creatures.filter((creature) => creature.type === type).length >= most) continue;
+    if (game.creatures.filter((creature) => creature.type === type).length >= most * grudge) continue;
     const kind = CREATURES[type];
     const spot = findLivingGround(game, kind.boss && kind.home === game.tier ? 30 : kind.bulk ? 25 : 17);
     if (!spot) continue;

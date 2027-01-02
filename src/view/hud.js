@@ -240,7 +240,7 @@ export class Hud {
       const old = guestOf(part) && game.guest;
       const name = old ? old.name : part.startsWith("sub") ? "Franchise" : info.name;
       const does = old
-        ? `Your old company, still running as you left it. ${count(old.factories)} ${old.factories > 1 ? "factories" : "factory"}, one tile.`
+        ? `Your old company, still running as you left it. ${count(old.factories)} ${old.factories > 1 ? "factories" : "factory"}, one tile. Its enemies come with it.`
         : part.startsWith("sub") ? `Another working copy of ${game.defs[part.split(":")[1]].name}. Change one and you change them all.` : info.does;
       const struck = game.struck?.index === i;
       const mark = struck ? `<b class="stamp">Discontinued</b>` : game.fresh.includes(part) ? `<b class="fresh">New</b>` : "";

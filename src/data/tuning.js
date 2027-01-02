@@ -86,6 +86,8 @@ export const PAYOUT = { most: 0.018, saved: 0.09 };
 // The Winter Sale: how much it takes, how long everything stays frozen, how far out, and the least time from one to the
 // next. A quarter of the time at most, like the real one.
 export const WINTER = { full: 6, seconds: 2.9, slow: 6, reach: 19, every: 12 };
+// How many times as much turns up while your old company is aboard, in each size class.
+export const GRUDGE = { 1: 1.6, 2: 1.15, 3: 1 };
 export const SCORES = { heal: 1.5, dividend: 0.75, wrap: 1.5, crate: 1.1 };
 
 // The end of a run. NOTICE and PASSED are ticks, and so are the numbers in ACQUIRED: how long the

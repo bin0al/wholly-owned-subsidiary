@@ -21,7 +21,10 @@ Checks:
 - [ ] No unlock changes a number the player already knows
 - [ ] At least 95% of winning runs still take 8 to 14 minutes
 
-STATE
+State: built and published, being checked. What it comes to:
+
+- An old company is offered at level 2 of each size class until it's taken, as it left, and brings its enemies. The rivals that lose to you on the last screen turn up in later runs as machines. Any offer can be discontinued (X, or right-click), once a run and once more for every three machines won. Left and right on the title choose what to set out with. The reasons are in `docs/decisions.md`.
+- Bots, in whole runs: 78% of first runs (the same runs as before this milestone, tick for tick), 77% with everything won, 86% when they also always take the old company and 78% when they never do. 97% or more of winning runs take 8 to 14 minutes in each.
 
 To protect, from the player:
 
