@@ -2,6 +2,18 @@
 
 Newest first. Log choices that shape the game or would be awkward to undo, not every small one. When a decision is replaced, leave the old entry and link the new one.
 
+## 2027-01-01: An old company comes back whole, and there's only one of it
+
+- A company that was picked is offered again at level 2 of a later run, in every size class until it's taken. It stands where you stood on the last screen. The newest comes first, one from longer ago in the second class, and the three newest are kept. A run can take on one.
+- It arrives exactly as it left, with the same goods on the same belts, and can be edited like any subsidiary. The worry was that a conglomerate in a lawnmower would win on its own. It doesn't: over 200 seeds, bots that always take it win 89.5%, and bots that never do 81.5%. What limits it is what you can feed it.
+- So nothing about it is watered down. Rejected: fewer floors, a time limit, or a share of its output. All of them break "nothing you build stops running", and none turned out to be needed.
+- **There's only one of it.** Franchises of the floor it stands on get a cardboard cut-out, which goods pass by. Otherwise a company holding a company holding a company would double at every fold, and the tenth run would stop the browser. Now each generation adds to the last instead of multiplying it.
+- **Loose stays loose.** Anything put in without a crate leaves without one, and crates leave as crates. Packing everything in fours would have been a free multiplier in the first class, where nothing comes in crates.
+- Eight companies can be inside each other. The ninth makes the oldest retire: a belt takes its place, so the line it stood on still runs.
+- The save is one JSON entry with a version number. Each version has a step that brings the one before up to date, and `tests/saves/` keeps a file from every version. What can't be read is put aside under another name, never written over.
+
+To undo: `invite` in `src/sim/game.js` decides when it's offered, `src/sim/company.js` how it's packed and opened, and `unique` in `src/sim/factory.js` is the rule about there being only one.
+
 ## 2027-01-01: The last screen says whose it is, and crates are opened where you can see it
 
 - The player won several times, but the first time took the last screen for their own: three cards, one highlighted, and a prompt to take it. It was a perfect copy of their own screen, which was the point, and nothing said otherwise.

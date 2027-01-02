@@ -6,21 +6,11 @@ import { GRID } from "../data/tuning.js";
 import { opposite, exits } from "../sim/factory.js";
 import { peel, unpack } from "../sim/product.js";
 import { INK, Swarm, within } from "./ink.js";
+import { along } from "./along.js";
 import { parts } from "./models.js";
 
 const QUARTER = Math.PI / 2;
 const BELTS = ["belt", "bendRight", "bendLeft"];
-
-// How far along its way through a cell something is, from side `from` (t = 0) to side `to` (t = 1).
-export function along(from, to, t) {
-  const [fx, fz] = [Math.cos(from * QUARTER) / 2, Math.sin(from * QUARTER) / 2];
-  const [tx, tz] = [Math.cos(to * QUARTER) / 2, Math.sin(to * QUARTER) / 2];
-  if (from === opposite(to)) return { x: tx * (2 * t - 1), z: tz * (2 * t - 1), a: to * QUARTER };
-  // Round the corner the two sides share.
-  const cos = Math.cos(t * QUARTER);
-  const sin = Math.sin(t * QUARTER);
-  return { x: fx + tx - tx * cos - fx * sin, z: fz + tz - tz * cos - fz * sin, a: Math.atan2(tz * sin - fz * cos, tx * sin - fx * cos) };
-}
 
 const clamp = (t) => Math.max(0, Math.min(1, t));
 const smooth = (t) => clamp(t) ** 2 * (3 - 2 * clamp(t));
@@ -28,11 +18,12 @@ const mix = (from, to, t) => from + (to - from) * t;
 const BAY = 3.55; // from the middle of a factory to where its crates are opened and packed, in cells
 const BOX = 0.95;
 
+const DEEP = 3; // how many floors are drawn below the outermost one in view
 const pool = Array.from({ length: 12 }, () => new THREE.Matrix4());
 
 export class FactoryView {
   constructor(scene) {
-    const most = { belt: 3000, bendRight: 1200, bendLeft: 1200, chevron: 2400, plate: 200, layer: 7000, coreF: 6000, coreP: 6000, coreS: 6000, carton: 2400, chute: 500, cursor: 4, tag: 240, sub: 260, gate: 600 };
+    const most = { belt: 3000, bendRight: 1200, bendLeft: 1200, chevron: 2400, plate: 200, layer: 7000, coreF: 6000, coreP: 6000, coreS: 6000, carton: 2400, chute: 500, cursor: 4, tag: 240, sub: 260, gate: 600, guest: 40, cutout: 60 };
     this.swarms = {};
     for (const [name, make] of Object.entries(parts)) {
       const tiny = ["layer", "coreF", "coreP", "coreS", "chevron"].includes(name);
@@ -63,6 +54,8 @@ export class FactoryView {
       const { part } = cell;
       if (part === "belt") {
         this.drawBelt(cell, factory.ticks, matrix, x, z, here, dots > 6);
+      } else if (cell.cutout) {
+        swarms.cutout.add(within(matrix, x, 0, z, a + Math.PI, 1, low, 1, here));
       } else if (part === "sub") {
         // The whole tile hops when a crate ships, belts and all.
         // And the one under the cursor is held up, so you can see what's in it.
@@ -71,11 +64,11 @@ export class FactoryView {
         const hop = held * 0.55 + (depth < this.quiet ? 0 : Math.sin((cell.worked / 10) * Math.PI) * 0.1); // not while you're standing in it
         const inside = this.trail.has(cell.nested);
         const tall = inside ? 1 : low;
-        swarms[inside ? "shell" : "sub"].add(within(matrix, x, hop, z, a, size, size * tall, size, here));
+        swarms[inside ? "shell" : cell.nested.def.gen > (factory.def.gen || 0) ? "guest" : "sub"].add(within(matrix, x, hop, z, a, size, size * tall, size, here));
         for (const d of cell.outs) swarms[inside ? "gap" : "gate"].add(within(matrix, x, hop, z, d * QUARTER, size, size * tall, size, here));
         const inner = pool[depth * 2 + 1];
         within(matrix, x, 0.105 * size * tall + hop, z, a, (0.84 * size) / GRID, (0.84 * size * tall) / GRID, (0.84 * size) / GRID, inner);
-        if (depth < 3) this.drawFactory(cell.nested, inner.clone(), depth + 1);
+        if (depth < DEEP) this.drawFactory(cell.nested, inner.clone(), depth + 1);
       } else {
         const stamp = cell.worked > 0 ? 1 - Math.sin((cell.worked / 10) * Math.PI) * 0.22 : 1;
         swarms[part].add(within(matrix, x, 0, z, part === "bridge" ? 0 : a, 1, stamp * low, 1, here));
@@ -180,11 +173,11 @@ export class FactoryView {
   }
 
   drawItems(cell, matrix, x, z, depth) {
-    const time = PARTS[cell.part].time || 12;
+    const time = cell.spec.time || 12;
     for (const slot of cell.slots) {
       if (!slot.item) continue;
       const t = Math.min(1, slot.t / time);
-      if (cell.part === "belt") {
+      if (cell.part === "belt" || cell.cutout) {
         const spot = along(slot.from === cell.d ? opposite(cell.d) : slot.from, cell.d, 0.01 + t * 0.98);
         this.drawProduct(slot.item, matrix, x + spot.x, 0.08, z + spot.z, 0, 0.62, depth);
         continue;
@@ -245,7 +238,7 @@ export class FactoryView {
 
   drawGhost(matrix, hand, x, y, d, lift) {
     const middle = (GRID - 1) / 2;
-    const part = hand.split(":")[0];
+    const part = hand.startsWith("sub:g") ? "guest" : hand.split(":")[0];
     this.swarms[part].add(within(matrix, middle - y, lift, x - middle, part === "bridge" ? 0 : d * QUARTER, 0.8, 0.8, 0.8, pool[9]), INK.paper, INK.paper, 0.35);
   }
 }

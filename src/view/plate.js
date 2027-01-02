@@ -4,7 +4,7 @@
 import { CORES, KINDS, PARTS } from "../data/parts.js";
 import { GRID } from "../data/tuning.js";
 import { exits, opposite } from "../sim/factory.js";
-import { along } from "./factoryView.js";
+import { along } from "./along.js";
 import { paintGoods, paintPart } from "./icons.js";
 
 const css = (hex) => `#${hex.toString(16).padStart(6, "0")}`;
@@ -13,7 +13,7 @@ const HEAVY = '"Arial Black", "Helvetica Neue", Arial, sans-serif';
 const PLAIN = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 const QUARTER = Math.PI / 2;
 const FRAME = 0.42; // how wide the hull is round the grid, in cells
-const WIDE = GRID + FRAME * 2; // a whole plan, in cells
+export const WIDE = GRID + FRAME * 2; // a whole plan, in cells
 
 export function paintPlate(g, width, height, { shows, record }) {
   g.fillStyle = PAPER;
@@ -121,7 +121,7 @@ function callout(g, [x, y, size], [to, up, cell], u) {
 }
 
 // One factory in its hull, front at the top.
-function paintPlan(g, { factory, out }, x, y, cell, u) {
+export function paintPlan(g, { factory, out }, x, y, cell, u) {
   const wide = cell * WIDE;
   const [gx, gy] = [x + FRAME * cell, y + FRAME * cell];
   const line = Math.max(1, 2.4 * u);
@@ -189,7 +189,7 @@ function strip(g, cx, cy, from, to, cell) {
 }
 
 function paintTrack(g, each, ticks, cell) {
-  if (each.part === "sub") return;
+  if (each.part === "sub" && !each.cutout) return;
   const [cx, cy] = centre(each, cell);
   const back = opposite(each.d);
   const ways = each.feeds.length ? each.feeds : [back];
@@ -222,18 +222,20 @@ function paintTrack(g, each, ticks, cell) {
 function paintMachine(g, each, cell, line, depth) {
   const [cx, cy] = centre(each, cell);
   if (each.part === "belt") return;
+  if (each.cutout) return paintCutout(g, cx, cy, cell, line);
   if (each.part === "sub") {
     g.save();
     g.translate(cx, cy);
     g.rotate(each.d * QUARTER);
     const size = cell * 0.96;
-    g.fillStyle = HULL;
+    const guest = each.nested.def.gen > 0 && each.nested.def.top;
+    g.fillStyle = guest ? PAPER : HULL;
     g.fillRect(-size / 2, -size / 2, size, size);
     g.lineWidth = Math.min(line, cell * 0.05);
     g.strokeStyle = INK;
     g.strokeRect(-size / 2, -size / 2, size, size);
     paintFloor(g, each.nested, -cell * 0.41, -cell * 0.41, (cell * 0.82) / GRID, line * 0.5, depth + 1);
-    g.fillStyle = "#ffffff";
+    g.fillStyle = guest ? HULL : "#ffffff";
     g.fillRect(-cell * 0.3, -size / 2, cell * 0.6, cell * 0.09);
     g.strokeRect(-cell * 0.3, -size / 2, cell * 0.6, cell * 0.09);
     g.restore();
@@ -249,6 +251,18 @@ function paintMachine(g, each, cell, line, depth) {
   // Pictures stay upright, and an arrow on the edge says which way the machine works.
   paintPart(g, each.part, cx, cy, cell * 0.84 * stamp, each.part === "split" ? (each.d - 1) * QUARTER : 0);
   if (each.part !== "bridge" && each.part !== "split") paintArrow(g, cx, cy, each.d, cell, line);
+}
+
+// There's only one of it, and this isn't it.
+function paintCutout(g, cx, cy, cell, line) {
+  g.fillStyle = "#d9b988";
+  g.lineWidth = Math.min(line, cell * 0.05);
+  g.strokeStyle = INK;
+  for (const [ink, size] of [["#d9b988", 0.8], [PAPER, 0.58], [TRAY, 0.42]]) {
+    g.fillStyle = ink;
+    g.fillRect(cx - (cell * size) / 2, cy - (cell * size) / 2, cell * size, cell * size);
+  }
+  g.strokeRect(cx - cell * 0.4, cy - cell * 0.4, cell * 0.8, cell * 0.8);
 }
 
 function paintArrow(g, cx, cy, d, cell, line) {
@@ -269,9 +283,9 @@ function paintArrow(g, cx, cy, d, cell, line) {
 }
 
 function paintItems(g, each, cell, line) {
-  if (each.part === "sub") return;
+  if (each.part === "sub" && !each.cutout) return;
   const [cx, cy] = centre(each, cell);
-  const time = PARTS[each.part].time || 12;
+  const time = each.spec.time || 12;
   for (const slot of each.slots) {
     if (!slot.item) continue;
     const t = Math.min(1, slot.t / time);

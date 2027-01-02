@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // Lets an agent play the game. See the game-playtest skill for the contract.
 //   play start [--seed N] [--pad]      play do STEP...      play stop
+//   play reload     closes the page and opens it again, with whatever the browser kept
 //   play state      play goto NAME     play sim --bot NAME --runs N [--seed N] [--always PART] [--never PART]
 //   play drive FRAMES      lets a bot play on from here, building as it goes
 //   play smoke [URL]       the page as a player gets it: real time, sound on, no hooks
 //   play busy [PLACE...]   finds the most crowded seconds after each checkpoint, plays them in real time at 1920x1080 and times every frame
-// goto always starts from a fresh game with the same seed.
+// goto always starts from a fresh run with the same seed. What earlier runs in this session saved is still there, as it
+// would be for a player: picked, then pick, offers the company that was picked. start begins with nothing saved.
 // Set PLAY_SESSION to a name to keep two sessions apart.
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -66,6 +68,7 @@ const commands = {
     print(await ask("do", args));
   },
   state: async () => print(await ask("state")),
+  reload: async () => print(await ask("reload")),
   goto: async () => print(await ask("goto", args)),
   drive: async () => print(await ask("drive", args)),
   async stop(quiet) {
@@ -354,6 +357,7 @@ async function serve() {
         await open();
         await page.evaluate((place) => window.harness.goto(place), steps[0]);
       }
+      else if (what === "reload") await open();
       else if (what === "drive") {
         for (let left = Number(steps[0]) || 60; left > 0; left -= 300) await page.evaluate((n) => window.harness.bot("mower", n), Math.min(300, left));
         await page.evaluate(() => window.harness.rest());
@@ -432,5 +436,5 @@ function measure(results) {
   };
 }
 
-if (!commands[command]) fail("Use one of: start, do, stop, state, goto, drive, sim, smoke, busy");
+if (!commands[command]) fail("Use one of: start, do, stop, state, reload, goto, drive, sim, smoke, busy");
 await commands[command]();

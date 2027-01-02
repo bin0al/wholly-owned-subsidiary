@@ -4,6 +4,7 @@ import { GRID } from "../data/tuning.js";
 import { BARE, BUSH, FENCE, WATER } from "./ground.js";
 import { canSwallow, isHidden } from "./creatures.js";
 import { survey } from "./factory.js";
+import { guestOf } from "./company.js";
 
 // Drives toward food and away from trouble; puts each new part where it does most.
 function mower(game, rng, { always, never, reckless, idle } = {}) {
@@ -14,8 +15,10 @@ function mower(game, rng, { always, never, reckless, idle } = {}) {
     game.steer(x, y);
   } else if (game.mode === "pick") {
     if (game.modeTicks <= 13) return;
-    const liked = game.cards.flatMap((card, i) => (card === never ? [] : [i]));
-    game.choose(game.cards.includes(always) ? game.cards.indexOf(always) : rng.pick(liked));
+    const is = (card, want) => card === want || (want === "company" && guestOf(card));
+    const liked = game.cards.flatMap((card, i) => (is(card, never) ? [] : [i]));
+    const loved = game.cards.findIndex((card) => is(card, always));
+    game.choose(loved >= 0 ? loved : rng.pick(liked));
   } else if (game.mode === "build") {
     build(game, rng);
     game.resume();
@@ -140,10 +143,10 @@ const loafer = (game, rng, taste) => mower(game, rng, { ...taste, idle: true });
 
 export const BOTS = { mower, fumbler, loafer };
 
-export function playRun(Game, seed, botName, { limit = 60 * 60 * 25, from, taste } = {}) {
+export function playRun(Game, seed, botName, { limit = 60 * 60 * 25, from, taste, progress } = {}) {
   const bot = BOTS[botName];
   if (!bot) throw new Error(`No bot "${botName}". There are: ${Object.keys(BOTS).join(", ")}`);
-  const game = new Game(seed);
+  const game = new Game(seed, progress);
   const rng = createRng(seed + 99);
   const levels = [];
   if (from) game.checkpoint(from);

@@ -257,6 +257,22 @@ export const parts = {
     ...[-1, 1].flatMap((s) => [piece(box(0.98, 0.12, 0.06), hull, { at: [0, 0.12, s * 0.46] }), piece(box(0.06, 0.12, 0.98), hull, { at: [s * 0.46, 0.12, 0] })]),
     piece(box(0.09, 0.15, 0.62), paper, { at: [0.47, 0.13, 0] }),
   ]),
+  // A company from before this run: the same tile with its colours the other way round, so it's never mistaken for one of these.
+  guest: () => shape([
+    piece(box(0.98, 0.08, 0.98), hull, { at: [0, 0.04, 0] }),
+    piece(box(0.86, 0.03, 0.86), 0xc9cdd6, { at: [0, 0.09, 0] }),
+    ...[-1, 1].flatMap((s) => [piece(box(0.98, 0.12, 0.06), paper, { at: [0, 0.12, s * 0.46] }), piece(box(0.06, 0.12, 0.98), paper, { at: [s * 0.46, 0.12, 0] })]),
+    piece(box(0.09, 0.15, 0.62), hull, { at: [0.47, 0.13, 0] }),
+    ...[-1, 1].flatMap((x) => [-1, 1].map((z) => piece(box(0.12, 0.16, 0.12), hull, { at: [x * 0.43, 0.14, z * 0.43] }))),
+  ]),
+  // What a franchise gets in its place: cardboard, with a picture of it on the front, propped up from behind.
+  cutout: () => shape([
+    piece(box(1, 0.07, 0.8), steelDark, { at: [0, 0.035, 0] }),
+    piece(box(0.05, 0.62, 0.8), board, { at: [0.06, 0.46, 0], turn: [0, 0, 0.5] }),
+    piece(box(0.03, 0.46, 0.62), paper, { at: [0.02, 0.5, 0], turn: [0, 0, 0.5] }),
+    piece(box(0.03, 0.34, 0.5), 0xc9cdd6, { at: [0, 0.5, 0], turn: [0, 0, 0.5] }),
+    piece(box(0.5, 0.05, 0.08), boardDark, { at: [0.24, 0.3, 0], turn: [0, 0, -0.9] }),
+  ]),
   chute: () => shape([piece(box(0.34, 0.16, 0.7), black, { at: [0.02, 0.08, 0] }), piece(box(0.3, 0.08, 0.56), black, { at: [0, 0.16, 0], accent: A })]),
   coreF: () => shape([piece(box(0.92, 0.72, 0.72), CORES.F.ink, { at: [0, 0.36, 0] }), ...[-0.22, 0.22].map((x) => piece(box(0.08, 0.76, 0.76), 0x4f8a24, { at: [x, 0.36, 0] }))]),
   coreP: () => shape([piece(tube(0.42, 0.42, 0.62, 10), CORES.P.ink, { at: [0, 0.31, 0] }), piece(tube(0.17, 0.17, 0.66, 8), paper, { at: [0, 0.31, 0] })]),

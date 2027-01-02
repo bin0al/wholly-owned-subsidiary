@@ -3,12 +3,14 @@ import { View } from "./view/view.js";
 import { Hud } from "./view/hud.js";
 import { Sound } from "./view/sound.js";
 import { Input } from "./input.js";
+import { load, save } from "./save.js";
 
 const query = new URLSearchParams(location.search);
 const harness = query.has("harness");
 const seed = query.has("seed") ? Number(query.get("seed")) : crypto.getRandomValues(new Uint32Array(1))[0] >>> 2;
 
-const game = new Game(seed);
+const game = new Game(seed, load());
+let saved = game.progress;
 const view = new View(document.querySelector("canvas"), game);
 const sound = new Sound(game, { silent: harness });
 const hud = new Hud(game, view, sound);
@@ -17,6 +19,7 @@ const input = new Input(game, view, (device) => hud.setDevice(device));
 function tick() {
   input.tick();
   game.step();
+  if (saved !== game.progress) save((saved = game.progress));
   const events = game.events.splice(0);
   view.advance(events);
   hud.advance(events);

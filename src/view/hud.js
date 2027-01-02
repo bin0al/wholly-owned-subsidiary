@@ -6,7 +6,8 @@ import { isEdible } from "../sim/creatures.js";
 import { BARE, FENCE, WATER } from "../sim/ground.js";
 import { RIVALS } from "../data/rivals.js";
 import { partIcon, productIcon } from "./icons.js";
-import { Demo } from "./demo.js";
+import { guestOf, isGuest } from "../sim/company.js";
+import { show } from "./demo.js";
 import { paintPlate } from "./plate.js";
 import { paintRival, rivalIcon } from "./rivals.js";
 
@@ -25,7 +26,7 @@ const MEMOS = [
   "You are now too large for the shed. The shed has been processed.",
 ];
 const FLOORS = ["Factory floor", "Inside a subsidiary", "Inside a subsidiary of a subsidiary"];
-const COUNT = { 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine" };
+const COUNT = { 1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine" };
 // What has to be eaten to finish each size class, once there's nothing left to grow into.
 const COURSE = { 2: "The weather", 3: "The river" };
 
@@ -35,6 +36,7 @@ const LAST = {
   3: "Start at the wet end. It will send swells down to discuss this. Shoot them flat and swallow them.",
 };
 
+const count = (n) => (COUNT[n] ? COUNT[n][0].toUpperCase() + COUNT[n].slice(1) : String(n));
 const list = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 const plural = (name) => (/(s|Woodland)$/.test(name) ? name : name === "Goose" ? "Geese" : name === "Local Thunderstorm" ? "Local Thunderstorms" : `${name}s`);
 
@@ -93,7 +95,7 @@ export class Hud {
     if (game.mode !== "pick") return;
     if (this.dealt !== game.cards) {
       this.dealt = game.cards;
-      this.demos = game.cards.map((card) => new Demo(card, game.defs));
+      this.demos = game.cards.map((card) => show(card, game));
       this.demos.forEach((demo) => demo.pause());
       this.showing = -1;
     }
@@ -102,7 +104,7 @@ export class Hud {
       this.showing = game.menu;
       this.demos[this.showing].reset();
     }
-    this.demos[this.showing].tick();
+    this.demos.forEach((demo, i) => (i === this.showing || demo.alive) && demo.tick());
   }
 
   advance(events) {
@@ -200,10 +202,12 @@ export class Hud {
   }
 
   title() {
+    const [last] = this.game.progress.companies;
     return `<div class="poster">
       <p class="over">Now everywhere</p>
       <h1>Wholly<br>Owned<br>Subsidiary</h1>
       <p class="under">You are a lawnmower. We see potential.</p>
+      ${last ? `<p class="applied">One application received: <b>${last.name}</b>.</p>` : ""}
       <p class="go">${this.key("place")} Begin growth</p>
       <p class="small">${this.key("move")} drives. The machine looks after the shooting.</p>
     </div>`;
@@ -213,10 +217,13 @@ export class Hud {
     const { game } = this;
     const cards = game.cards.map((part, i) => {
       const info = PARTS[part.split(":")[0]];
-      const name = part.startsWith("sub") ? "Franchise" : info.name;
-      const does = part.startsWith("sub") ? `Another working copy of ${game.defs[part.split(":")[1]].name}. Change one and you change them all.` : info.does;
-      return `<button class="card ${i === game.menu ? "on" : ""}" data-do="card" data-value="${i}" data-card="${i}">
-        ${partIcon(part)}<h3>${name}</h3><p>${does}</p><canvas data-demo="${i}"></canvas></button>`;
+      const old = guestOf(part) && game.guest;
+      const name = old ? old.name : part.startsWith("sub") ? "Franchise" : info.name;
+      const does = old
+        ? `Your old company, still running as you left it. ${count(old.factories)} ${old.factories > 1 ? "factories" : "factory"}, one tile.`
+        : part.startsWith("sub") ? `Another working copy of ${game.defs[part.split(":")[1]].name}. Change one and you change them all.` : info.does;
+      return `<button class="card ${old ? "old" : ""} ${i === game.menu ? "on" : ""}" data-do="card" data-value="${i}" data-card="${i}">
+        ${old ? `<b class="self">You</b>` : partIcon(part)}<h3>${name}</h3><p>${does}</p><canvas data-demo="${i}"></canvas></button>`;
     });
     const news = game.news.length ? `<p class="news"><b>${list(game.news.map(plural))}</b> ${game.news.length > 1 || !/land$/.test(game.news[0]) ? "have" : "has"} been reclassified as produce.${game.level === LEVELS ? `<br>${LAST[game.tier]}` : ""}</p>` : `<p class="news">${game.level === LEVELS ? LAST[game.tier] : MEMOS[(game.level + game.tier) % MEMOS.length]}</p>`;
     return `<div class="picks"><h1>Level ${game.level}</h1>${news}<div class="cards">${cards.join("")}</div>
@@ -250,12 +257,19 @@ export class Hud {
       post && `Posts ${Math.round(post * 60)}/min straight out of the hull`,
     ].filter(Boolean);
     // Where you are, from the hull inward.
-    const trail = builder.path.slice(0, -1).map((id) => defs[id].name).join(" › ");
-    const inside = top ? "" : `<p class="copies">In ${trail}. Every copy changes with it.</p>`;
+    const names = builder.path.slice(0, -1).map((id) => defs[id].name);
+    if (names.length > 3) names.splice(1, names.length - 2, "…");
+    const inside = top ? "" : `<p class="copies">In ${names.join(" › ")}. ${isGuest(def) && def.top ? "There's only one of it." : "Every copy changes with it."}</p>`;
+    const sub = about === "sub" && (under?.sub || builder.hand.split(":")[1]);
+    const say = about !== "sub" ? PARTS[about].does
+      : builder.cardboard ? "A cardboard cut-out of your old company. Goods pass it by. The real one is in the first copy of this factory."
+      : !under?.sub && !builder.fits(builder.hand) ? "A company may not own itself. Legal has checked."
+      : isGuest(defs[sub]) && defs[sub].top ? "Your old company. Anything put in loose comes out loose, and crates come out as crates. There's only one, so franchises get a cardboard cut-out."
+      : PARTS.sub.does;
     return `<div class="desk">
-      <header><p>${FLOORS[builder.path.length - 1]}</p><h2>${def.name}</h2>${inside}</header>
+      <header><p>${FLOORS[builder.path.length - 1] || `${count(builder.path.length - 1)} floors down`}</p><h2>${def.name}</h2>${inside}</header>
       <section class="${rows.length > 5 ? "many" : ""}" style="--deep:${Math.ceil(rows.length / 2) + 1}"><h4>Parts</h4>${rows.join("")}</section>
-      <section class="about"><h4>${PARTS[about].name}</h4><p>${about === "sub" && !builder.fits(builder.hand) ? "A company may not own itself. Legal has checked." : PARTS[about].does}</p>${under?.part === "sub" ? `<p>${this.key("place")} looks inside.</p>` : ""}</section>
+      <section class="about"><h4>${sub && isGuest(defs[sub]) ? defs[sub].name : PARTS[about].name}</h4><p>${say}</p>${under?.part === "sub" && !builder.cardboard ? `<p>${this.key("place")} looks inside.</p>` : ""}</section>
       <section><h4 class="two"><span>${top ? "Fired from the hull" : "Leaves this factory"}</span><span>At most</span></h4>${out.join("")}${desks.map((line) => `<p class="desks">${line}</p>`).join("")}</section>
       ${top ? "" : `<div class="spare"><i></i><section class="crates"><h4>Crates</h4><p>Opened on the way in. Any layer around one goes around each thing in it. On the way out, every four things from one side are packed in a new one.</p></section></div>`}
       ${top ? `<div class="spare"><i></i><section class="made"><h4>Ingredients</h4>${[["F", "Fibre", "Grass, shrubs, trees"], ["P", "Protein", "Animals"], ["S", "Sugar", "Flowers, wasps, weather"]].map(([kind, name, from]) => `<p>${productIcon(raw(kind))}<b>${name}</b><span>${from}</span></p>`).join("")}</section></div>` : ""}

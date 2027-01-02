@@ -170,17 +170,20 @@ const GLYPHS = {
     g.fillStyle = "#1c1a1f";
     g.fillRect(-3, -11, 6, 22);
   },
-  sub(g) {
-    square(g, 80, 0x2b49d6);
-    g.fillStyle = "#c9cdd6";
-    g.fillRect(-32, -32, 64, 64);
-    g.fillStyle = "#565d6b";
-    for (const x of [-30, -4, 22]) g.fillRect(x, -32, 9, 40);
-    g.fillRect(-32, 2, 64, 9);
-    g.fillStyle = "#f4ecd9";
-    g.fillRect(-24, -40, 48, 8);
-  },
+  sub: (g) => tile(g, 0x2b49d6, "#f4ecd9"),
+  guest: (g) => tile(g, 0xf4ecd9, "#2b49d6"),
 };
+
+function tile(g, wall, front) {
+  square(g, 80, wall);
+  g.fillStyle = "#c9cdd6";
+  g.fillRect(-32, -32, 64, 64);
+  g.fillStyle = "#565d6b";
+  for (const x of [-30, -4, 22]) g.fillRect(x, -32, 9, 40);
+  g.fillRect(-32, 2, 64, 9);
+  g.fillStyle = front;
+  g.fillRect(-24, -40, 48, 8);
+}
 
 function circle(g, r, ink, x = 0, y = 0) {
   g.fillStyle = ink;
@@ -200,12 +203,12 @@ function bars(g, count, length, width, ink, start) {
 }
 
 export const partIcon = (hand) => {
-  const part = hand.split(":")[0];
+  const part = hand.startsWith("sub:g") ? "guest" : hand.split(":")[0];
   return picture(`part ${part}`, (g) => drawPart(g, part));
 };
 
 function drawPart(g, part) {
-  if (!["belt", "split", "bridge", "sub"].includes(part)) square(g, 82, PARTS[part].ink, 4);
+  if (!["belt", "split", "bridge", "sub", "guest"].includes(part)) square(g, 82, PARTS[part].ink, 4);
   GLYPHS[part](g);
 }
 

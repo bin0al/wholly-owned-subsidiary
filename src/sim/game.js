@@ -5,13 +5,15 @@ import { CARD_PARTS, CORES, LAYERS, PARTS } from "../data/parts.js";
 import { ACQUIRED, CRATE, DOCK, FOLD_SCALE, FOLD_TICKS, GRID, GROWTH, HULL, IMPATIENCE, LEVELS, MEND, MOWN_GROWTH, NOTICE, PASSED, PAYOUT, POST, REVIEW, ROOTS, SCORES, SHOT, SURGE, TICK } from "../data/tuning.js";
 import { createRng } from "./rng.js";
 import { Ground, BARE, GRASS, FLOWER, BUSH, FENCE, ROOT, WATER } from "./ground.js";
-import { Factory, createDef, ration, at, survey } from "./factory.js";
+import { Factory, createDef, feedSteadily, ration, at, survey } from "./factory.js";
 import { Builder } from "./builder.js";
 import { describe, peel, raw } from "./product.js";
 import { change, isEdible, isTarget, runSpawns, stepBolts, stepCreatures, near, spawn } from "./creatures.js";
 import { shoot, stepPatches, stepShops, stepShots } from "./shots.js";
 import { River, share } from "./river.js";
 import { Review } from "./review.js";
+import { admit, guestOf, isGuest, pack, revive } from "./company.js";
+import { blankProgress, keep } from "./progress.js";
 import { build, roam } from "./bots.js";
 
 const STEER = { up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0] };
@@ -21,7 +23,9 @@ const LAST_CLASS = Object.keys(GROWTH).length;
 const PARENTS = { 2: "Parent Company", 3: "The Conglomerate" };
 
 export class Game {
-  constructor(seed = 1) {
+  // `progress` is what earlier runs left behind, as plain data. With none, this is a first run.
+  constructor(seed = 1, progress = blankProgress()) {
+    this.progress = progress;
     this.reset(seed);
   }
 
@@ -82,6 +86,8 @@ export class Game {
     this.defs = { 1: starterFactory("1", "The Mower", 1) };
     this.topId = "1";
     this.pool = {};
+    this.guest = null; // a company from an earlier run that's on offer, or has been taken on
+    this.seated = false; // whether it has
     this.factory = new Factory(this.defs, this.topId);
     this.builder = null;
     this.env = {
@@ -207,6 +213,7 @@ export class Game {
   decline() {
     if (!this.returnable) return false;
     this.pool[this.offer]--;
+    if (guestOf(this.offer)) this.seated = false;
     this.stats.picks.pop();
     this.stats.offers.pop();
     this.setMode("pick");
@@ -280,18 +287,40 @@ export class Game {
     }
     // The first card is always something you'll see in the air.
     if (!this.cards.some((part) => LAYERS[part])) this.cards[2] = this.rng.pick(Object.keys(LAYERS).filter(known));
+    this.invite();
     this.menu = 0;
+  }
+
+  // What you were last time applies for a place in what you are now: the newest company first, and one from longer ago
+  // in each size class after that. There's room for one. It stands where you stood on somebody else's screen.
+  invite() {
+    const { companies } = this.progress;
+    if (!companies.length || this.seated || this.level !== 2) return;
+    this.guest = companies[Math.min(this.tier, companies.length) - 1];
+    const { place } = this.guest;
+    const flies = (part) => Boolean(LAYERS[part]);
+    const spot = this.cards.some((part, i) => i !== place && flies(part)) ? place : this.cards.findIndex((part) => !flies(part));
+    this.cards[spot] = `sub:${admit(this.defs, this.guest)}`;
   }
 
   choose(index) {
     const part = this.cards[index];
     if (this.mode !== "pick" || !part) return;
     this.pool[part] = (this.pool[part] || 0) + 1;
+    if (guestOf(part)) this.employ(part);
     this.stats.picks.push(part);
     this.stats.offers.push({ tier: this.tier, part, passed: this.cards.filter((card) => card !== part) });
     this.emit("chosen", { part });
     this.offer = part;
     this.openFactory(part);
+  }
+
+  // One more desk in the office, and everything that was on its belts.
+  employ(card) {
+    const { guests } = this.factory;
+    for (const id in guests) delete guests[id]; // whoever was turned down before
+    guests[guestOf(card)] = revive(this.defs, this.guest, guests);
+    this.seated = true;
   }
 
   // Seconds at the wheel since this level began.
@@ -341,7 +370,7 @@ export class Game {
     this.defs[id] = def;
     this.topId = id;
     const old = this.factory;
-    this.factory = new Factory(this.defs, id);
+    this.factory = new Factory(this.defs, id, { guests: old.guests });
     this.factory.cells[at(2, 2)].nested = old;
 
     const from = this.ground;
@@ -418,6 +447,7 @@ export class Game {
   // own, and you've gone where a first machine always goes.
   acquire() {
     const mine = this.factory;
+    this.progress = keep(this.progress, pack(mine, { place: this.review.you }));
     this.close("picked");
     this.stats = blankStats();
     const id = String(this.tier + 1);
@@ -490,9 +520,10 @@ export class Game {
     // One of each factory in the layout, outermost first, with the goods that were in it.
     const found = new Map();
     const visit = (each) => {
-      if (!found.has(each.defId)) found.set(each.defId, { factory: each.twin(), copies: 0, out: [] });
+      const seen = found.get(each.defId);
+      if (!seen || (seen.factory.copy && !each.copy)) found.set(each.defId, { factory: each.twin(), copies: seen?.copies || 0, out: [] });
       found.get(each.defId).copies++;
-      for (const cell of each.cells) if (cell?.nested) visit(cell.nested);
+      for (const cell of each.cells) if (cell?.nested && !isGuest(cell.nested.def)) visit(cell.nested);
     };
     visit(factory);
     this.shows = [...found.values()].sort((a, b) => b.factory.def.tier - a.factory.def.tier);
@@ -518,7 +549,7 @@ export class Game {
     const [best] = sold.sort((a, b) => b.product.price * b.rate - a.product.price * a.rate);
     const { ops, heart } = best ? peel(best.product) : { ops: [], heart: raw("F") };
     const first = ops.length ? LAYERS[ops[0]].adjective : "Plain";
-    const taken = Object.values(this.defs).map(({ name }) => name);
+    const taken = Object.values(this.defs).filter((def) => !isGuest(def)).map(({ name }) => name);
     const endings = ["Holdings", "& Sons", "Group", "Partners", "Solutions"].filter((ending) => !taken.some((name) => name.endsWith(ending)));
     return `${first} ${heart.kind ? CORES[heart.kind].name : "Goods"} ${this.rng.pick(endings)}`;
   }
@@ -1001,8 +1032,9 @@ export class Game {
   // Every factory running inside the one we drive: how deep, how long, and what's on its lines.
   generations(factory = this.mode === "build" ? this.trial : this.factory, depth = 1) {
     return factory.cells.flatMap((cell) => {
-      if (cell?.part !== "sub") return [];
+      if (!cell?.nested) return [];
       const { nested } = cell;
+      nested.settle();
       const carrying = nested.cells.flatMap((each) => (each ? each.slots.filter(({ item }) => item).map(({ item }) => item.id) : []));
       return [{ depth, name: nested.def.name, ticks: nested.ticks, carrying }, ...this.generations(nested, depth + 1)];
     });
@@ -1033,6 +1065,7 @@ export class Game {
       goods: this.goods.length,
       patches: this.patches.length,
       spareParts: { ...this.pool },
+      kept: { companies: this.progress.companies.map(({ name, factories }) => ({ name, factories })) },
       subsidiaries: this.generations(),
       stats: { ...stats, fired: Object.fromEntries(Object.values(stats.fired).map(({ product, count }) => [product.id, count])) },
       events: this.log.slice(-15),
@@ -1064,11 +1097,6 @@ export function gridText(def) {
 }
 
 const blankStats = () => ({ eaten: {}, fired: {}, shots: 0, spilledMass: 0, swallowedMass: 0, hurt: {}, ticks: 0, picks: [], offers: [], bare: 0 });
-
-// Enough of everything to keep a factory busy with nobody driving.
-function feedSteadily(factory, env) {
-  for (const [kind, every] of [["F", 40], ["P", 52], ["S", 66]]) if (factory.ticks % every === 0) factory.feed(ration([kind, kind, kind, kind], factory.def.tier), env);
-}
 
 function starterFactory(id, name, tier) {
   const def = createDef(id, name, tier);

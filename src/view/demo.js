@@ -5,8 +5,10 @@ import { TICK } from "../data/tuning.js";
 import { raw, wrap, crate, unpack } from "../sim/product.js";
 import { shoot, stepShots, stepPatches, stepShops } from "../sim/shots.js";
 import { hashCreatures } from "../sim/creatures.js";
-import { ration, survey } from "../sim/factory.js";
+import { feedSteadily, ration, survey } from "../sim/factory.js";
+import { guestOf, revive } from "../sim/company.js";
 import { paintGoods, paintPart } from "./icons.js";
+import { WIDE as PLAN, paintPlan } from "./plate.js";
 
 const [F, P] = ["F", "P"].map(raw);
 const WIDE = 13.6; // how much of the world the strip shows
@@ -32,6 +34,47 @@ const SCENES = {
   dividend: { end: 210, still: 128 },
   sub: { end: 150, still: 84 },
 };
+
+// What's on each card.
+export const show = (card, game) => (guestOf(card) ? new Portrait(game) : new Demo(card, game.defs));
+
+// The company from last time isn't demonstrated. It's just there, and it never stopped.
+class Portrait {
+  constructor({ defs, guest }) {
+    this.alive = true;
+    this.out = [];
+    this.factory = revive(defs, guest, {});
+    const out = (side, lane, product) => this.out.push({ side, lane, product, age: 0 }) > 0;
+    this.env = { dock: out, mail: (side, product) => out(side || 2, 2 + (this.out.length % 3), product), sink: () => true, spill() {} };
+  }
+
+  pause() {}
+  reset() {}
+
+  tick() {
+    feedSteadily(this.factory, this.env);
+    this.factory.tick(this.env);
+    for (const each of this.out) each.age++;
+    while (this.out[0]?.age > 24) this.out.shift();
+  }
+
+  paint(canvas) {
+    const { g, width, height, ratio } = fit(canvas);
+    if (!width) return;
+    g.clearRect(0, 0, width, height);
+    const cell = Math.min(width, height - 8 * ratio) / (PLAN + 0.7);
+    paintPlan(g, this, (width - cell * PLAN) / 2, 0.02 * height, cell, 0.55 * ratio);
+  }
+}
+
+// Matches a canvas to its size on screen.
+function fit(canvas) {
+  const ratio = Math.min(devicePixelRatio, 2);
+  const width = Math.round(canvas.clientWidth * ratio);
+  const height = Math.round(canvas.clientHeight * ratio);
+  if (width && (canvas.width !== width || canvas.height !== height)) Object.assign(canvas, { width, height });
+  return { g: canvas.getContext("2d"), width, height, ratio };
+}
 
 export class Demo {
   constructor(hand, defs) {
@@ -127,12 +170,8 @@ export class Demo {
   // Drawing
 
   paint(canvas) {
-    const ratio = Math.min(devicePixelRatio, 2);
-    const width = Math.round(canvas.clientWidth * ratio);
-    const height = Math.round(canvas.clientHeight * ratio);
+    const { g, width, height, ratio } = fit(canvas);
     if (!width) return;
-    if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
-    const g = canvas.getContext("2d");
     const unit = width / WIDE;
     const X = (x) => x * unit;
     const Y = (y) => height / 2 + y * unit;

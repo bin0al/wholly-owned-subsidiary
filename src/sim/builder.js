@@ -2,7 +2,8 @@
 // gamepad and bots all go through the same few commands.
 import { PARTS, FREE_PARTS } from "../data/parts.js";
 import { GRID } from "../data/tuning.js";
-import { at, DX, DY, opposite, exits, takesFrom, openingsOf, survey } from "./factory.js";
+import { at, DX, DY, opposite, exits, takesFrom, openingsOf, survey, unique } from "./factory.js";
+import { appoint, isGuest } from "./company.js";
 
 export class Builder {
   constructor(defs, topId, pool) {
@@ -36,10 +37,17 @@ export class Builder {
     return FREE_PARTS.includes(part) ? Infinity : this.pool[part] || 0;
   }
 
-  // A factory only fits inside a bigger one. Otherwise it could own itself.
+  // A factory can't go anywhere inside itself. Otherwise it could own itself.
   fits(hand) {
-    const [part, sub] = hand.split(":");
-    return part !== "sub" || this.defs[sub].tier < this.def.tier;
+    const [, sub] = hand.split(":");
+    if (!sub) return true;
+    const has = (id) => id === this.def.id || this.defs[id].cells.some((cell) => cell?.sub && has(cell.sub));
+    return !has(sub) && (isGuest(this.defs[sub]) || isGuest(this.def) || this.defs[sub].tier < this.def.tier);
+  }
+
+  // The size class of what reaches this floor: one down for every floor we've gone in.
+  get tier() {
+    return Math.max(1, this.defs[this.path[0]].tier - this.trail.length);
   }
 
   hold(part) {
@@ -54,11 +62,12 @@ export class Builder {
   touch() {
     this.def.version++;
     this.edits++;
+    if (this.hosting) appoint(this.defs);
     this.refresh();
   }
 
   refresh() {
-    this.report = survey(this.defs, this.path[this.path.length - 1]);
+    this.report = survey(this.defs, this.path[this.path.length - 1], 24, { tier: this.tier, copy: this.copied });
   }
 
   setCursor(x, y) {
@@ -123,7 +132,7 @@ export class Builder {
   // What a part would become here: turned along the line.
   shaped(hand) {
     const [part, sub] = hand.split(":");
-    if (sub) return { part, d: this.facing(sub), sub };
+    if (sub) return this.tile(hand, this.facing(sub));
     const { cell } = this;
     return { part, d: cell && cell.part !== "bridge" && cell.part !== "sub" ? cell.d : this.guess() };
   }
@@ -134,7 +143,7 @@ export class Builder {
     const far = (index) => Math.abs((index % GRID) - 2) + Math.abs(Math.floor(index / GRID) - 2);
     const spots = this.def.cells.flatMap((cell, index) => (cell?.part === "belt" ? [index] : [])).sort((a, b) => far(a) - far(b));
     const value = (def) => {
-      const sides = survey({ ...this.defs, [def.id]: def }, def.id, 10).fired.map((side) => (side || []).reduce((sum, { product, rate }) => sum + product.price * rate, 0));
+      const sides = survey({ ...this.defs, [def.id]: def }, def.id, 10, { tier: this.tier, copy: this.copied }).fired.map((side) => (side || []).reduce((sum, { product, rate }) => sum + product.price * rate, 0));
       return sides.reduce((sum, side) => sum + side, 0) + sides.filter(Boolean).length * 100;
     };
     const now = value(this.def) * 0.98;
@@ -176,16 +185,27 @@ export class Builder {
   }
 
   put(hand, d) {
-    const [part, sub] = hand.split(":");
     if (!this.count(hand) || !this.fits(hand)) return false;
     this.take();
     if (!FREE_PARTS.includes(hand)) {
       this.pool[hand]--;
       if (!this.pool[hand] && this.hand === hand) this.hand = "belt";
     }
-    this.def.cells[at(this.x, this.y)] = sub ? { part, d, sub } : { part, d };
+    this.def.cells[at(this.x, this.y)] = this.tile(hand, d);
     this.touch();
     return true;
+  }
+
+  // A second tile of the same factory is a copy of it, which only matters to a company that can't be copied.
+  tile(hand, d) {
+    const [part, sub] = hand.split(":");
+    if (!sub) return { part, d };
+    const copy = this.hosting && !this.defs[sub].top && Object.values(this.defs).some((def) => def.cells.some((cell) => cell?.sub === sub && !cell.copy));
+    return { part, d, sub, ...(copy && { copy }) };
+  }
+
+  get hosting() {
+    return Object.values(this.defs).some(isGuest);
   }
 
   // Lifts whatever's under the cursor back into the tray.
@@ -220,8 +240,21 @@ export class Builder {
     this.touch();
   }
 
+  // Whether we're in a franchise, which has no old company of its own: only a picture of one.
+  get copied() {
+    return this.trail.reduce((copied, tile, i) => {
+      const [floor, next] = [this.defs[this.path[i]], this.defs[this.path[i + 1]]];
+      return !unique(next, floor) && (copied || Boolean(floor.cells[tile]?.copy));
+    }, false);
+  }
+
+  get cardboard() {
+    const { cell } = this;
+    return Boolean(cell?.sub && this.copied && unique(this.defs[cell.sub], this.def));
+  }
+
   enter() {
-    if (this.cell?.part !== "sub") return false;
+    if (this.cell?.part !== "sub" || this.cardboard) return false;
     this.path.push(this.cell.sub);
     this.trail.push(at(this.x, this.y));
     this.x = 2;

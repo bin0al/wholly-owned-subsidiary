@@ -114,16 +114,44 @@ export class View {
 
   // The grid being edited, which may be a tile inside a tile.
   editPose() {
-    const { builder, defs } = this.game;
+    const { path, trail } = this.game.builder;
+    return this.floorPose(path, trail, path.length - 1, this.base);
+  }
+
+  // Where a floor is when the one numbered `base` is the size of a hull.
+  floorPose(path, trail, floor, base) {
     let matrix = this.gridPose();
-    for (let i = 1; i < builder.path.length; i++) {
-      const index = builder.trail[i - 1];
-      const cell = defs[builder.path[i - 1]].cells[index];
+    for (let i = base + 1; i <= floor; i++) {
+      const index = trail[i - 1];
+      const cell = this.game.defs[path[i - 1]]?.cells[index];
       if (!cell) break;
       const middle = (GRID - 1) / 2;
       matrix = within(matrix, middle - Math.floor(index / GRID), 0.105, (index % GRID) - middle, (cell.d * Math.PI) / 2, 0.84 / GRID, 0.84 / GRID, 0.84 / GRID, new THREE.Matrix4());
     }
     return matrix;
+  }
+
+  // Five floors down everything is too small for the graphics card to place. So two floors above you is as far out as
+  // anything gets drawn, and that one takes the hull's place.
+  get base() {
+    return this.game.mode === "build" ? Math.max(0, this.game.builder.trail.length - 2) : 0;
+  }
+
+  // When another floor takes its place, the camera goes with everything else, so it looks as if nothing happened.
+  settleIn() {
+    const { base } = this;
+    const { path, trail } = this.game.mode === "build" ? this.game.builder : { path: [], trail: [] };
+    const was = this.rooted || { base: 0, path: [], trail: [] };
+    this.rooted = { base, path: [...path], trail: [...trail] };
+    if (was.base === base) return;
+    const way = path.length > was.path.length ? this.rooted : was;
+    const floor = Math.max(base, was.base);
+    const move = this.floorPose(way.path, way.trail, floor, base).multiply(this.floorPose(way.path, way.trail, floor, was.base).invert());
+    this.eye.applyMatrix4(move);
+    const [turn, size] = [new THREE.Quaternion(), new THREE.Vector3()];
+    move.decompose(new THREE.Vector3(), turn, size);
+    this.gaze.premultiply(turn);
+    this.near *= size.x;
   }
 
   // Where the camera wants to be.
@@ -224,6 +252,7 @@ export class View {
     }
     this.roll += game.player.v / 60;
     for (const event of events) this.react(event);
+    this.settleIn();
     const { eye, gaze, near } = this.wish();
     const pace = game.mode === "picked" ? 1 : game.mode === "folding" ? 0.022 : game.mode === "build" ? 0.2 : 0.11;
     // The light goes when the press comes down, and it's back once whoever it was has made up its mind.
@@ -603,15 +632,15 @@ export class View {
     const { game } = this;
     // How many pixels one unit of world covers, so nothing smaller than a dot gets drawn.
     this.factory.pixels = (innerHeight * Math.min(devicePixelRatio, 2)) / (2 * Math.tan((FOV * Math.PI) / 360) * this.near);
-    this.drawVehicle(this.hullPose(), game.mouth / game.half, 1);
+    const { around, base, floors } = this;
+    if (!base) this.drawVehicle(this.hullPose(), game.mouth / game.half, 1);
     // Inside a subsidiary, the parent's crates would only be in the way.
-    this.factory.quiet = game.mode === "build" ? game.builder.path.length - 1 : 0;
-    const { around } = this;
-    this.factory.trail = new Set(this.floors.slice(1));
-    this.factory.drawFactory(this.shown, this.gridPose());
+    this.factory.quiet = floors.length - 1 - base;
+    this.factory.trail = new Set(floors.slice(1));
+    this.factory.drawFactory(floors[base], this.gridPose());
     this.factory.quiet = 0;
     if (around && this.boxed) this.factory.drawBays(around.tile, around.parent, this.editPose(), (game.modeTicks % CRATE) / CRATE, this.boxed.ages);
-    this.drawBarrels(this.shown, this.gridPose(), 1 / CELL, (0.72 - TRAY) / CELL, 1);
+    if (!base) this.drawBarrels(this.shown, this.gridPose(), 1 / CELL, (0.72 - TRAY) / CELL, 1);
     if (game.mode === "build" && game.builder.path.length > 1 && this.opened) this.drawBarrels(this.opened, this.editPose(), 2.5, 0.3, 0.6);
   }
 
