@@ -464,6 +464,9 @@ export class View {
         else if (event.hit) this.burst(event.x, event.y, 0.5, CORES[event.kind].ink, 3, 3, 0.11);
         break;
       }
+      case "crash":
+        this.burst(event.x, event.y, 0.7, [INK.paper, LAYERS.pull.ink], Math.min(12, 3 + event.count * 2), 4, 0.15);
+        break;
       case "returned":
         this.returns.push({ ...event, age: 0 });
         break;

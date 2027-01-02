@@ -160,7 +160,7 @@ function open(game, shot, target) {
   if (effect.pull) {
     const { radius, seconds } = effect.pull;
     if (game.wells.length >= 40) sink(game, game.wells.shift());
-    game.wells.push({ x, y, r: radius * size, t: seconds, whole: seconds, product: product.inner, angle, power: shot.power, depth: shot.depth + 1 });
+    game.wells.push({ x, y, r: radius * size, t: seconds, whole: seconds, product: product.inner, mass: product.mass, angle, power: shot.power, depth: shot.depth + 1 });
     return;
   }
   if (effect.split) {
@@ -236,7 +236,15 @@ export function stepWells(game) {
   game.wells = game.wells.filter((well) => well.t > 0);
 }
 
-const sink = (game, { x, y, product, angle, power, depth }) => shoot(game, product, x, y, angle, { power, depth, reach: 0.55 });
+// They all arrive at once, and run into each other.
+function sink(game, { x, y, product, angle, power, depth, mass }) {
+  const { pile, bump, most } = LAYERS.pull.open.pull;
+  const reach = pile * wide(mass);
+  const caught = near(game, x, y, reach + 1).filter((creature) => isTarget(game, creature) && Math.hypot(creature.x - x, creature.y - y) < reach + creature.r);
+  for (const creature of caught) game.damage(creature, bump * Math.min(most, caught.length + 1) * mass * power);
+  if (caught.length > 1) game.emit("crash", { x, y, count: caught.length });
+  shoot(game, product, x, y, angle, { power, depth, reach: 0.55 });
+}
 
 // Stalls sell what they were stocked with, one thing at a time, to whoever's nearest.
 export function stepShops(game) {

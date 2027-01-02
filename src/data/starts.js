@@ -1,4 +1,4 @@
-// The machines a run can begin with. Each is a floor of belts with one machine on it, so none has a head start.
+// The machines a run can begin with. They all mend. Two fire from one side only, so they have something to hit harder with.
 // A cell is a belt and the way it points, or `machine` and the way that points.
 export const STARTS = {
   mower: {
@@ -8,13 +8,13 @@ export const STARTS = {
   },
   edger: {
     name: "The Edger",
-    does: "Fires everything out of its right side, in packs of three. Mends nothing.",
-    floor: ["v . v . v", "> > > bundle> >", ". . . . .", ". . . . .", ". . . . ."],
+    does: "Fires everything out of its right side, in packs of three.",
+    floor: ["v . v . repairv", "> > > bundle> >", ". . . . .", ". . . . .", ". . . . ."],
   },
   blower: {
     name: "The Leaf Blower",
-    does: "Fires everything out of the back, and the protein explodes. Mends nothing.",
-    floor: ["v . v . v", "v . fizzv . v", "> > v < <", ". . v . .", ". . v . ."],
+    does: "Fires everything out of the back, and it finds its own way round to them.",
+    floor: ["v . v . v", "v . v . repairv", "> > v < <", ". . brandv . .", ". . v . ."],
   },
   // Its floor is the first one of your last run, as you left it.
   used: {

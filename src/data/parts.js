@@ -64,8 +64,8 @@ export const LAYERS = {
     adjective: "Irresistible",
     machine: "Loss Leader",
     ink: 0xc3ee2f,
-    does: "Drags every enemy nearby to where it lands. Then what's inside opens in the middle of them.",
-    open: { pull: { radius: 3.6, seconds: 0.5, speed: 9 } },
+    does: "Drags every enemy nearby into one pile. The more there are, the more it hurts. Then what's inside opens in the middle.",
+    open: { pull: { radius: 4.3, seconds: 0.5, speed: 9, pile: 1.5, bump: 1.1, most: 6 } },
     rival: "gravity",
   },
   twin: {

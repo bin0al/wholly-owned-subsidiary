@@ -380,11 +380,10 @@ test("every machine to set out with works, and the choice is kept", () => {
   const names = new Set();
   for (let i = 0; i < 4; i++) {
     names.add(game.start);
-    const machines = game.defs[1].cells.filter((cell) => cell && !PARTS[cell.part].free);
-    assert.equal(machines.length, 1, `${game.start} has one machine on it, like the others`);
-    const { fired, spilled } = survey(game.defs, "1", 20);
+    const { fired, spilled, repair } = survey(game.defs, "1", 20);
+    assert.ok(repair > 0, `${game.start} mends`);
     assert.ok(fired.some((goods) => goods?.length), `${game.start} fires something`);
-    assert.equal(spilled, 0);
+    assert.ok(spilled < 0.6, `${game.start} wastes ${spilled} a second with its mouth full`);
     game.press("right");
   }
   assert.equal(names.size, 4);
@@ -505,6 +504,13 @@ test("what's won behaves in the air the way its card says", () => {
   fly(game, wrap("pull", raw("P")), x, y, 0, 70, () => creatures.forEach((c) => ((c.x += c.kx / 60), (c.y += c.ky / 60), (c.kx *= 0.88), (c.ky *= 0.88))));
   assert.ok(spread() < wide * 0.6, `${spread()} of ${wide}`);
   assert.equal(game.wells.length, 0);
+  const hurt = crowd.map((foe) => foe.full - foe.hp);
+  assert.ok(Math.min(...hurt) > 0, "and run into each other");
+  game = range();
+  ({ x, y } = game.player);
+  const alone = stand(game, 8, 0);
+  fly(game, wrap("pull", raw("P")), x, y, 0, 70);
+  assert.ok(alone.full - alone.hp < Math.max(...hurt), "which hurts less with fewer of them");
   // One becomes eight, and no more.
   game = range();
   ({ x, y } = game.player);

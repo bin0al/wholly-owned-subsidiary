@@ -324,7 +324,7 @@ export class Game {
     // From the second size class on, one card may be a copy of something you folded.
     if (this.tier > 1 && this.rng.next() < 0.55 && !this.banned.has(franchise)) this.cards.push(franchise);
     while (this.cards.length < 3) {
-      const part = this.rng.weighted(deck, (name) => PARTS[name].weight);
+      const part = this.rng.weighted(deck, this.odds());
       deck.splice(deck.indexOf(part), 1);
       this.cards.push(part);
     }
@@ -335,6 +335,14 @@ export class Game {
     this.menu = 0;
   }
 
+  // Winning more machines must not make the one that mends you rarer, or every win would make the next run harder.
+  odds() {
+    const known = CARD_PARTS.filter((part) => this.known(part));
+    const weigh = (parts) => parts.reduce((sum, part) => sum + PARTS[part].weight, 0);
+    const crowd = weigh(known) / weigh(known.filter((part) => !PARTS[part].rival));
+    return (part) => PARTS[part].weight * (PARTS[part].share === "repair" ? crowd : 1);
+  }
+
   // Whatever you've won turns up early in the next run, one at a time, so you don't have to wait to see what it is.
   introduce() {
     const { parts, shown } = this.progress;
@@ -342,6 +350,7 @@ export class Game {
     const next = this.level > 2 && !this.cards.some(unseen) && parts.find((part) => unseen(part) && this.known(part));
     if (next) {
       let spot = this.rng.int(this.cards.length);
+      if (this.cards[spot] === "repair") spot = (spot + 1) % this.cards.length;
       if (!LAYERS[next] && !this.cards.some((card, i) => i !== spot && LAYERS[card])) spot = (spot + 1) % this.cards.length;
       this.cards[spot] = next;
     }
@@ -368,7 +377,7 @@ export class Game {
     const others = this.cards.filter((_, i) => i !== index);
     const flies = (part) => LAYERS[part];
     const deck = CARD_PARTS.filter((part) => this.known(part) && !others.includes(part) && (others.some(flies) || flies(part)));
-    const part = this.rng.weighted(deck, (name) => PARTS[name].weight);
+    const part = this.rng.weighted(deck, this.odds());
     this.cards = this.cards.map((card, i) => (i === index ? part : card));
     this.emit("dealt", { part });
   }
@@ -776,6 +785,11 @@ export class Game {
       if (creature.boss || isHidden(creature) || isFood(this, creature) || Math.hypot(creature.x - x, creature.y - y) > WINTER.reach + creature.r) continue;
       creature.frozen = Math.max(creature.frozen, WINTER.seconds);
       creature.lift = 0;
+    }
+    // A river too, and what's frozen can be eaten like anything else.
+    for (const node of this.river?.nodes || []) {
+      if (node === this.river.end || node.state === "dry" || Math.hypot(node.x - x, node.y - y) > WINTER.reach) continue;
+      node.frozen = Math.max(node.frozen, WINTER.seconds);
     }
     this.emit("winter", { x, y });
   }
