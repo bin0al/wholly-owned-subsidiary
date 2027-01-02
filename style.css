@@ -182,9 +182,15 @@ kbd { display: inline-block; font: 800 0.8rem var(--plain); border: var(--rule);
 /* What the next run starts with, in a box of its own: it's the one part of this that isn't about the past. */
 .gains { border: var(--rule); border-width: 3px; padding: 0.55rem 0.7rem 0.6rem; margin-bottom: 1rem; }
 .gains h4 { border-bottom: 1px solid; padding-bottom: 0.35rem; margin-bottom: 0.3rem; }
-.gains div { display: grid; grid-template-columns: 2.1rem 1fr; grid-template-rows: auto auto; column-gap: 0.5rem; padding: 0.22rem 0; align-items: center; }
-.gains .icon { width: 2rem; height: 2rem; grid-row: 1 / 3; }
-.gains span { font-size: 0.86rem; color: var(--faint); line-height: 1.1; }
+.gains div { display: grid; grid-template-columns: 1.7rem 9.7rem 1fr; column-gap: 0.55rem; padding: 0.16rem 0; align-items: center; }
+.gains .icon { width: 1.7rem; height: 1.7rem; }
+.gains span { font-size: 0.88rem; color: var(--faint); }
+.gains .wide { grid-template-columns: 1.7rem 1fr; }
+.gains .wide .icon { grid-row: 1 / 3; }
+.gains .wide b { line-height: 1.15; }
+/* However much there is to say, the way on stays on the screen. */
+.facts { flex: 0 1 auto; min-height: 0; overflow: hidden; }
+.choices { flex: none; }
 .gains p { font-size: 0.9rem; padding-top: 0.35rem; }
 .choices { margin-top: auto; }
 .choices p { padding-top: 0.8rem; font-weight: 700; }

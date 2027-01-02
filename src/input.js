@@ -135,7 +135,9 @@ export class Input {
   // Once per frame.
   poll() {
     const pad = [...(navigator.getGamepads?.() || [])].find((each) => each && each.connected);
-    if (!pad) return;
+    // A browser says nothing about a pad until something on it is pressed, and that press has to count too.
+    if (!pad) return void (this.padScene = this.game.mode);
+    this.padScene ??= this.game.mode;
     const now = new Set();
     for (const [index, action] of Object.entries(BUTTONS)) if (pad.buttons[index]?.pressed) now.add(action);
     const x = pad.axes[0] || 0;

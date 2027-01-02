@@ -42,6 +42,9 @@ const count = (n) => (COUNT[n] ? COUNT[n][0].toUpperCase() + COUNT[n].slice(1) :
 const list = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 const plural = (name) => (/(s|Woodland)$/.test(name) ? name : name === "Goose" ? "Geese" : name === "Local Thunderstorm" ? "Local Thunderstorms" : `${name}s`);
 
+// A rival in the middle of a sentence.
+const called = ({ name }) => name.replace(/^(The|A) /, (word) => word.toLowerCase());
+
 export class Hud {
   constructor(game, view, sound) {
     this.game = game;
@@ -466,7 +469,7 @@ export class Hud {
     const [title, line] = {
       dead: ["Liquidated", `${killer} has acquired a controlling interest in your hull.`],
       picked: ["Acquired", "You drank the river, and somebody noticed. Everything you built is still running, in one tile of something else."],
-      passed: ["Passed over", `You drank the river, and somebody noticed. They went with ${RIVALS[chosen]?.name.replace(/^(The|A) /, (word) => word.toLowerCase())}. You remain independent, which is the word we are using.`],
+      passed: ["Passed over", `You drank the river, and somebody noticed. They went with ${RIVALS[chosen] && called(RIVALS[chosen])}. You remain independent, which is the word we are using.`],
     }[ending];
     const eaten = Object.entries(stats.eaten).sort((a, b) => b[1] - a[1]);
     const best = Object.values(stats.fired).sort((a, b) => b.count * b.product.price - a.count * a.product.price)[0];
@@ -478,13 +481,13 @@ export class Hud {
         <h1>${title}</h1>
         <p>${line}</p>
         ${this.gains()}
-        ${row("Time trading", time)}
+        <div class="facts">${row("Time trading", time)}
         ${row("Reached", `${HULLS[tier]}, level ${level}`)}
         ${row(`${GROUND[tier].name}, left bare`, `${Math.round(stats.bare * 100)}%`)}
         ${row("Sales", stats.shots.toLocaleString("en"))}
         ${best ? row("Top earner", describe(best.product)) : ""}
-        ${eaten.filter(([name]) => name !== "River").slice(0, game.gained.length ? 3 : 5).map(([name, count]) => row(`${plural(name)} processed`, count.toLocaleString("en"))).join("")}
-        ${row("Swallowed and thrown away", `${Math.round((stats.spilledMass / Math.max(1, stats.swallowedMass)) * 100)}%`)}
+        ${eaten.filter(([name]) => name !== "River").slice(0, game.gained.length > 3 ? 1 : game.gained.length ? 3 : 5).map(([name, count]) => row(`${plural(name)} processed`, count.toLocaleString("en"))).join("")}
+        ${row("Swallowed and thrown away", `${Math.round((stats.spilledMass / Math.max(1, stats.swallowedMass)) * 100)}%`)}</div>
         <div class="choices">${button(0, "Incorporate again")}${button(1, this.kept > 0 ? "Copy kept" : "Keep a copy of the picture")}<p>${this.key("place")} Choose</p></div>
       </div>
       <canvas class="plate"></canvas></div>`;
@@ -495,13 +498,13 @@ export class Hud {
     const { game } = this;
     const { gained, progress } = game;
     if (!gained.length) return "";
-    const from = Object.fromEntries(Object.values(RIVALS).map(({ name, part }) => [part, name]));
-    const rows = gained.filter((id) => PARTS[id]).map((id) => `<div>${partIcon(id)}<b>${PARTS[id].name}</b><span>${from[id] ? `formerly ${from[id]}` : "as many as you like"}</span></div>`);
+    const from = Object.fromEntries(Object.values(RIVALS).map((rival) => [rival.part, called(rival)]));
+    const rows = gained.filter((id) => PARTS[id]).map((id) => `<div>${partIcon(id)}<b>${PARTS[id].name}</b><span>${from[id] ? `Formerly ${from[id]}` : "As many as you like"}</span></div>`);
     const starts = gained.filter((id) => STARTS[id]).map((id) => STARTS[id].name);
-    if (starts.length) rows.push(`<div>${sketch("start", paintHull)}<b>${list(starts)}</b><span>to set out with</span></div>`);
+    if (starts.length) rows.push(`<div class="wide">${sketch("start", paintHull)}<b>${list(starts)}</b><span>To set out with</span></div>`);
     const before = allowance({ parts: progress.parts.filter((part) => !gained.includes(part)) });
     const more = allowance(progress) - before;
-    const left = Object.values(RIVALS).filter(({ part }) => !progress.parts.includes(part)).map(({ name }) => name);
+    const left = Object.values(RIVALS).filter(({ part }) => !progress.parts.includes(part)).map(called);
     return `<div class="gains"><h4>Acquired for next time</h4>${rows.join("")}
       ${more > 0 ? `<p>And one more offer you can discontinue, every run.</p>` : ""}
       ${left.length && left.length < Object.keys(RIVALS).length ? `<p>Still independent: ${list(left)}.</p>` : ""}</div>`;

@@ -240,6 +240,9 @@ test("a save from every version so far still loads, and its company still runs",
     const progress = open(readFileSync(new URL(`./saves/${file}`, import.meta.url), "utf8"));
     assert.equal(progress.version, VERSION, file);
     assert.ok(progress.companies.length > 0, file);
+    // Whoever got picked had been through both folds and to the last screen, whatever their save had to say about it.
+    for (const start of ["mower", "edger", "blower"]) assert.ok(choices(progress).includes(start), `${file}: ${start}`);
+    assert.ok(progress.parts.includes("sort"), file);
     const game = offered(90, progress);
     game.choose(game.cards.indexOf("sub:g0"));
     assert.ok(sold(game.factory.guests.g0, 1800).length > 5, file);

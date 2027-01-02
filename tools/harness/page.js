@@ -41,6 +41,8 @@ export function startHarness({ game, view, hud, input, tick, draw }) {
       for (let i = 0; i < 200 && game.mode !== "drive"; i++) view.advance([]);
       view.snap();
       hud.draw();
+      // So that the next press belongs to this screen.
+      if (window.fakePad) input.poll();
     },
     draw() {
       draw();
